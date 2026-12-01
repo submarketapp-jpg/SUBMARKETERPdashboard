@@ -1,29 +1,34 @@
 // app/doc/[doctype]/page.tsx — the generic list page for any DocType.
+// List mode: the doctype title + the Desk list. New mode: the Desk form
+// (its own header carries "New <doctype>" and the breadcrumb back).
+// ?new=1 opens straight into the form — the Desk "New <DocType>" shortcut.
 "use client";
 
 import { Suspense, use, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import DocList from "@/components/DocList";
 import DocForm from "@/components/DocForm";
 
 export default function DocListPage({ params }: { params: Promise<{ doctype: string }> }) {
   const { doctype } = use(params);
   const name = decodeURIComponent(doctype);
-  const [showNew, setShowNew] = useState(false);
+  return (
+    <Suspense fallback={<p className="muted">Loading…</p>}>
+      <DocListScreen doctype={name} />
+    </Suspense>
+  );
+}
+
+function DocListScreen({ doctype }: { doctype: string }) {
+  const search = useSearchParams();
+  const [showNew, setShowNew] = useState(search.get("new") === "1");
+  if (showNew) {
+    return <DocForm doctype={doctype} />;
+  }
   return (
     <div>
-      <h1>{name}</h1>
-      {showNew ? (
-        <>
-          <button className="btn" onClick={() => setShowNew(false)}>← Back to list</button>
-          <div style={{ marginTop: 16 }}>
-            <DocForm doctype={name} />
-          </div>
-        </>
-      ) : (
-        <Suspense fallback={<p className="muted">Loading…</p>}>
-          <DocList doctype={name} onNew={() => setShowNew(true)} />
-        </Suspense>
-      )}
+      <h1>{doctype}</h1>
+      <DocList doctype={doctype} onNew={() => setShowNew(true)} />
     </div>
   );
 }

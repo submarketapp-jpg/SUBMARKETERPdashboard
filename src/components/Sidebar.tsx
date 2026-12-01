@@ -242,7 +242,7 @@ export default function Sidebar() {
               </Link>
               <Link href="/frappe/sidebars" className={pathname === "/frappe/sidebars" ? "active" : ""}>
                 <span className="item-dot" aria-hidden />
-                <span>Sidebars</span>
+                <span>Workspaces</span>
               </Link>
               <Link href="/frappe/assets" className={pathname === "/frappe/assets" ? "active" : ""}>
                 <span className="item-dot" aria-hidden />

@@ -563,6 +563,10 @@ table.data td { padding: 12px 16px; }
    topbar/content rows can be re-ordered by the shell grid — no DOM change. */
 @media (max-width: 900px) {
   .shell { display: grid; grid-template-columns: 1fr; grid-template-rows: auto auto 1fr; }
+  /* Grid items default to min-width: auto — the nowrap nav labels inside
+     the side rail would stretch the 1fr track to their content width and
+     push the page into horizontal scroll. Every track item can shrink. */
+  .shell > *, .main > * { min-width: 0; }
   .main { display: contents; }
   .topbar { grid-row: 1; flex-wrap: wrap; height: auto; min-height: var(--header-h); padding: 8px 12px; }
   .topbar .org .muted { display: none; }
@@ -596,4 +600,272 @@ table.data td { padding: 12px 16px; }
 
 @media (max-width: 520px) {
   .kpi-grid { grid-template-columns: 1fr; }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   The Desk component layer — the Frappe Desk screens (form, list,
+   workspace) rendered with this app's palette: white cards, stone
+   accent, blue only in captions/section headers, weight 500-600.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── Desk form header: title + status + action groups, like the top
+   of a Desk form view ── */
+.desk-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 16px; flex-wrap: wrap; margin-bottom: 14px;
+}
+.desk-head .desk-title-wrap { min-width: 0; }
+.desk-head .desk-title {
+  font-size: 19px; font-weight: 600; letter-spacing: -0.01em;
+  margin: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.desk-head .desk-sub {
+  margin-top: 3px; font-size: 11px; color: var(--text-3);
+  display: flex; gap: 6px; align-items: center; flex-wrap: wrap;
+}
+.desk-head .desk-sub .sep { color: var(--border-2); }
+.desk-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* Connections — Desk renders these pills with a count above the form. */
+.desk-pills { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.desk-pill {
+  display: inline-flex; align-items: center; gap: 7px;
+  border: 1px solid var(--border); border-radius: 20px;
+  padding: 3px 6px 3px 12px; font-size: 11px; font-weight: 500;
+  color: var(--text-2); background: var(--bg); text-decoration: none;
+}
+a.desk-pill:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; }
+.desk-pill .pill-count {
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 10px;
+  background: var(--neutral); color: var(--text-2);
+  font-size: 10px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+a.desk-pill:hover .pill-count { background: var(--accent); color: #fff; }
+.desk-pill.ghost { color: var(--text-3); cursor: default; }
+.desk-pill.ghost .pill-count { background: var(--neutral); }
+
+/* ── Segmented control — the Desk view switcher (List / Kanban / …) ── */
+.segment {
+  display: inline-flex; border: 1px solid var(--border-2); border-radius: var(--radius-sm);
+  background: var(--bg); overflow: hidden; flex: none;
+}
+.segment button {
+  border: none; background: transparent; color: var(--text-2);
+  height: 28px; padding: 0 12px; font-size: 11px; font-weight: 600;
+  border-right: 1px solid var(--border-3); display: inline-flex;
+  align-items: center; gap: 5px; white-space: nowrap;
+}
+.segment button:last-child { border-right: none; }
+.segment button:hover:not(:disabled) { background: var(--neutral); color: var(--text); }
+.segment button.active { background: var(--accent); color: #fff; }
+.segment button:disabled { color: var(--text-3); cursor: not-allowed; }
+
+/* ── Desk list rows — a two-line row: subject + meta, like the Desk
+   list view (no raw table chrome). All columns stay visible: the
+   subject carries the title, the meta line carries the rest. ── */
+.desk-list { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.desk-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 10px 16px; border-bottom: 1px solid var(--border);
+  transition: background .1s;
+}
+.desk-row:last-child { border-bottom: none; }
+.desk-row:hover { background: var(--neutral); }
+.desk-row .row-main { min-width: 0; flex: 1; }
+.desk-row .subject {
+  font-size: 13px; font-weight: 600; color: var(--text);
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+}
+.desk-row .subject a { color: var(--text); text-decoration: none; }
+.desk-row .subject a:hover { color: var(--accent); text-decoration: underline; }
+.desk-row .metas {
+  margin-top: 2px; font-size: 11px; color: var(--text-3);
+  display: flex; gap: 0; align-items: center; flex-wrap: wrap;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.desk-row .metas .m { display: inline-flex; gap: 4px; align-items: baseline; }
+.desk-row .metas .sep { padding: 0 6px; color: var(--border-2); }
+.desk-row .row-side { display: flex; align-items: center; gap: 10px; flex: none; }
+.desk-row .row-mod { font-size: 11px; color: var(--text-3); }
+
+/* Load-more, Desk style. */
+.desk-more { width: 100%; border: none; background: var(--bg); border-top: 1px solid var(--border); padding: 9px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.desk-more:hover:not(:disabled) { background: var(--institutional); color: var(--accent); }
+.desk-more:disabled { color: var(--text-3); cursor: default; }
+
+/* ── Desk form sections — white card, small-caps header, chevron ── */
+.desk-section { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-lg); margin-bottom: 14px; overflow: hidden; }
+.desk-section-head {
+  width: 100%; border: none; background: none; text-align: left;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 11px 16px; cursor: pointer;
+}
+.desk-section-head .s-label {
+  font-size: 10px; font-weight: 700; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--text-2);
+}
+.desk-section-head .s-hint { font-size: 10px; color: var(--text-3); font-weight: 500; letter-spacing: 0; text-transform: none; }
+.desk-section-head .s-caret { color: var(--text-3); display: inline-flex; transition: transform .15s; }
+.desk-section.open > .desk-section-head .s-caret { transform: rotate(180deg); }
+.desk-section-body { padding: 6px 16px 16px; border-top: 1px solid var(--border); }
+
+/* Desk field label: small gray, above the control — v15 form look. */
+.desk-field { margin: 10px 0; }
+.desk-field > label {
+  display: block; font-size: 10px; font-weight: 600; letter-spacing: 0.02em;
+  color: var(--text-3); margin-bottom: 3px; text-transform: none;
+}
+.desk-field > label .req { color: var(--danger); }
+.desk-field .ctl { position: relative; }
+.desk-field input, .desk-field select, .desk-field textarea {
+  width: 100%; padding: 7px 10px; border: 1px solid var(--border-2);
+  border-radius: var(--radius-sm); background: var(--bg); font-size: 12px;
+}
+.desk-field input:focus, .desk-field select:focus, .desk-field textarea:focus {
+  border-color: var(--accent); box-shadow: 0 0 0 3px var(--institutional); outline: none;
+}
+.desk-field input:disabled, .desk-field select:disabled, .desk-field textarea:disabled {
+  background: var(--neutral); color: var(--text-2);
+}
+.desk-field .frow { display: flex; align-items: center; gap: 6px; }
+.desk-field .frow input { flex: 1; }
+.desk-field .hint { color: var(--text-3); font-size: 10px; margin-top: 3px; display: flex; gap: 8px; flex-wrap: wrap; }
+.desk-field .hint a { color: var(--text-2); }
+.desk-field .hint a:hover { color: var(--accent); }
+.desk-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
+.desk-cols.cols-1 { grid-template-columns: 1fr; }
+.desk-cols .span-2 { grid-column: 1 / -1; }
+
+/* Desk link control: the value row with the open-record affordance. */
+.desk-link { position: relative; }
+.desk-link .lookup-list {
+  position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 20;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  max-height: 220px; overflow-y: auto; box-shadow: var(--shadow-md);
+}
+.desk-link .lookup-list button {
+  display: block; width: 100%; border: none; background: none; text-align: left;
+  padding: 8px 10px; font-size: 12px; color: var(--text);
+}
+.desk-link .lookup-list button:hover { background: var(--neutral); }
+
+/* ── Activity timeline — Desk's activity section ── */
+.timeline { position: relative; padding-left: 18px; }
+.timeline::before { content: ""; position: absolute; left: 4px; top: 6px; bottom: 6px; width: 1px; background: var(--border-2); }
+.tl-item { position: relative; padding: 0 0 14px; }
+.tl-item::before {
+  content: ""; position: absolute; left: -18px; top: 5px; width: 9px; height: 9px;
+  border-radius: 50%; background: var(--bg); border: 2px solid var(--border-2);
+}
+.tl-item .tl-what { font-size: 12px; font-weight: 600; color: var(--text); display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.tl-item .tl-what .tl-when { font-size: 10px; font-weight: 500; color: var(--text-3); }
+.tl-item .tl-what .tl-actor { font-size: 11px; font-weight: 500; color: var(--text-2); }
+.tl-item .tl-detail { font-size: 11px; color: var(--text-3); margin-top: 2px; }
+
+/* ── Desk action menus (Create ▾ / ⋯) ── */
+.desk-menu-wrap { position: relative; display: inline-flex; }
+.desk-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; min-width: 260px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: var(--shadow-md); z-index: 90; padding: 6px; max-height: 420px; overflow-y: auto;
+}
+.desk-menu .m-head {
+  font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--text-3); padding: 8px 10px 4px;
+}
+.desk-menu button.m-item, .desk-menu a.m-item {
+  display: flex; align-items: center; gap: 9px; width: 100%;
+  border: none; background: none; text-align: left; padding: 8px 10px;
+  border-radius: var(--radius-sm); font-size: 12px; color: var(--text); text-decoration: none;
+}
+.desk-menu .m-item:hover { background: var(--institutional); text-decoration: none; }
+.desk-menu .m-item .m-sub { font-size: 10px; color: var(--text-3); margin-left: auto; white-space: nowrap; }
+.desk-menu .m-item .tag {
+  font-size: 9px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  padding: 1px 6px; border-radius: 10px; background: var(--neutral); color: var(--text-2); flex: none;
+}
+.desk-menu .m-item .tag.live { background: var(--success-bg); color: var(--success); }
+.desk-menu .m-sep { height: 1px; background: var(--border); margin: 5px 8px; }
+
+/* ── Desk workspace screen ── */
+.ws-layout { display: grid; grid-template-columns: 240px 1fr; gap: 16px; align-items: start; }
+.ws-nav { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-lg); position: sticky; top: 72px; max-height: calc(100vh - 90px); overflow-y: auto; }
+.ws-nav .ws-app-head {
+  padding: 10px 12px 6px; font-size: 10px; font-weight: 700; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--text-3);
+}
+.ws-nav button.ws-item {
+  display: flex; align-items: center; gap: 8px; width: calc(100% - 12px);
+  margin: 1px 6px; padding: 7px 9px; border: none; background: none; text-align: left;
+  border-radius: var(--radius-sm); font-size: 12px; color: var(--text-2); font-weight: 500;
+}
+.ws-nav button.ws-item:hover { background: var(--neutral); color: var(--text); }
+.ws-nav button.ws-item.active { background: var(--accent); color: #fff; }
+.sc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 20px; }
+.sc-tile {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 12px; min-height: 72px; text-decoration: none; color: var(--text);
+  transition: border-color .12s, background .12s;
+}
+a.sc-tile:hover { border-color: var(--accent); background: var(--bg); text-decoration: none; }
+.sc-tile .sc-ico {
+  width: 28px; height: 28px; border-radius: var(--radius-sm);
+  background: var(--institutional); color: var(--accent);
+  display: flex; align-items: center; justify-content: center;
+}
+.sc-tile .sc-ico svg { width: 15px; height: 15px; }
+.sc-tile .sc-label { font-size: 12px; font-weight: 600; line-height: 1.3; }
+.sc-tile .sc-sub { font-size: 10px; color: var(--text-3); margin-top: auto; }
+.ws-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; align-items: start; }
+.ws-card { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px 0 8px; margin-bottom: 0; }
+.ws-card h4 {
+  margin: 0; padding: 0 16px 8px; font-size: 10px; font-weight: 700;
+  letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-2);
+  border-bottom: 1px solid var(--border);
+}
+.ws-card .ws-links { padding: 4px 6px; }
+.ws-card a.ws-link, .ws-card .ws-link {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 10px; border-radius: var(--radius-sm);
+  font-size: 12px; color: var(--text); text-decoration: none;
+}
+.ws-card a.ws-link:hover { background: var(--institutional); color: var(--accent); text-decoration: none; }
+.ws-link .ws-count { font-size: 10px; font-weight: 700; color: var(--text-3); }
+.ws-link .tag {
+  font-size: 9px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  padding: 1px 6px; border-radius: 10px; background: var(--neutral); color: var(--text-2);
+}
+
+/* ── Kanban / Calendar view chrome ── */
+.kb-board { display: flex; gap: 12px; overflow-x: auto; align-items: flex-start; padding-bottom: 8px; }
+.kb-col { min-width: 230px; flex: 1; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); padding: 0; }
+.kb-col .kb-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 9px 12px; border-bottom: 1px solid var(--border);
+  font-size: 11px; font-weight: 700; color: var(--text-2);
+}
+.kb-col .kb-head .n { font-size: 10px; font-weight: 700; color: var(--text-3); background: var(--neutral); border-radius: 10px; padding: 1px 7px; }
+.kb-col .kb-body { padding: 8px; display: flex; flex-direction: column; gap: 8px; min-height: 40px; }
+.kb-card { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 9px 10px; }
+.kb-card:hover { border-color: var(--accent); }
+.kb-card .kb-title { font-size: 12px; font-weight: 600; }
+.kb-card .kb-title a { color: var(--text); text-decoration: none; }
+.kb-card .kb-title a:hover { color: var(--accent); text-decoration: underline; }
+.kb-card .kb-meta { font-size: 10px; color: var(--text-3); margin-top: 3px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.cal-cell { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); min-height: 64px; padding: 5px; }
+.cal-cell .d { font-size: 10px; font-weight: 700; color: var(--text-3); }
+.cal-cell .ev { font-size: 10px; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-cell .ev a { color: var(--text-2); text-decoration: none; }
+.cal-cell .ev a:hover { color: var(--accent); text-decoration: underline; }
+
+/* Desk phone reflow: stacks the two-line rows and the workspace grid. */
+@media (max-width: 900px) {
+  .desk-cols { grid-template-columns: 1fr; }
+  .ws-layout { grid-template-columns: 1fr; }
+  .ws-nav { position: static; max-height: 220px; }
+  .desk-head { flex-direction: column; align-items: stretch; }
+  .desk-actions { justify-content: flex-start; }
 }

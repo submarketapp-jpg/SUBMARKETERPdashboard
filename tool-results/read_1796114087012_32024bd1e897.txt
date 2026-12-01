@@ -1,0 +1,664 @@
+     1→// components/DocForm.tsx — the generic document form for any DocType.
+     2→// Everything on the form comes from runtime metadata, the way Frappe Desk
+     3→// does it: fields + layout (Tab/Section/Column Breaks) from
+     4→// app_docfield_render, conditional visibility from depends_on /
+     5→// mandatory_depends_on / read_only_depends_on (sandboxed evaluator in
+     6→// lib/client), fetch_from auto-fill, action buttons from app_docaction,
+     7→// related-record pills from app_doclink, scripts from app_docscript.
+     8→// Currency edits in dollars and saves as integer cents. Link fields get an
+     9→// async lookup plus click-through (↗) and "+ New". Table fields get an
+    10→// inline child grid. The workflow bar shows only the actions this document
+    11→// actually supports, and every action writes a visible result into the
+    12→// page — never a toast-only dead end. Buttons Desk defines but this app
+    13→// has no endpoint for render disabled with the handler named, never as a
+    14→// live button that goes nowhere.
+    15→"use client";
+    16→
+    17→import { useEffect, useRef, useState } from "react";
+    18→import Link from "next/link";
+    19→import { useRouter } from "next/navigation";
+    20→import { api, money, evalCondition } from "@/lib/client";
+    21→import type { DocField, DocAction, DocLink, DocScript, DocEvent } from "@/lib/meta";
+    22→import DocChildGrid from "./DocChildGrid";
+    23→
+    24→type Meta = {
+    25→  doctype: string;
+    26→  autoname: string;
+    27→  is_virtual: boolean;
+    28→  is_submittable: boolean;
+    29→  is_tree: boolean;
+    30→  default_view: string;
+    31→  title_field: string;
+    32→  search_fields: string;
+    33→  fields: DocField[];
+    34→  hooks: { controller: string | null; hooks: Record<string, number>; methods: { method: string; line: number }[] };
+    35→  actions: DocAction[];
+    36→  links: DocLink[];
+    37→  scripts: DocScript[];
+    38→  doc_events: DocEvent[];
+    39→};
+    40→
+    41→type Detail = {
+    42→  doc: Record<string, unknown>;
+    43→  children: Record<string, Record<string, unknown>[]>;
+    44→  history: { action: string; actor: string; changes: unknown; created_at: string }[];
+    45→};
+    46→
+    47→type Connection = {
+    48→  link_doctype: string;
+    49→  link_group: string;
+    50→  link_fieldname: string;
+    51→  source: string;
+    52→  count: number | null;
+    53→  reason?: string;
+    54→};
+    55→
+    56→function LookupInput({
+    57→  doctype, value, onChange, label,
+    58→}: { doctype: string; value: string; onChange: (v: string) => void; label: string }) {
+    59→  const [opts, setOpts] = useState<{ name: string }[]>([]);
+    60→  const [open, setOpen] = useState(false);
+    61→  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    62→  const search = (term: string) => {
+    63→    if (timer.current) clearTimeout(timer.current);
+    64→    timer.current = setTimeout(async () => {
+    65→      try {
+    66→        const r = await api<{ rows: { name: string }[] }>(`/api/lookup?doctype=${encodeURIComponent(doctype)}&q=${encodeURIComponent(term)}`);
+    67→        setOpts(r.rows);
+    68→        setOpen(true);
+    69→      } catch {
+    70→        setOpts([]);
+    71→      }
+    72→    }, 300);
+    73→  };
+    74→  return (
+    75→    <div style={{ position: "relative" }}>
+    76→      <input
+    77→        value={value}
+    78→        onChange={(e) => { onChange(e.target.value); search(e.target.value); }}
+    79→        onFocus={() => search(value)}
+    80→        onBlur={() => setTimeout(() => setOpen(false), 150)}
+    81→        placeholder={`Search ${doctype}…`}
+    82→        aria-label={label}
+    83→      />
+    84→      {open && opts.length > 0 && (
+    85→        <div style={{ position: "absolute", zIndex: 20, background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 8, width: "100%", maxHeight: 200, overflowY: "auto", boxShadow: "0 8px 24px rgba(0,0,0,0.12)" }}>
+    86→          {opts.map((o) => (
+    87→            <div
+    88→              key={o.name}
+    89→              style={{ padding: "8px 10px", cursor: "pointer" }}
+    90→              onMouseDown={() => { onChange(o.name); setOpen(false); }}
+    91→            >
+    92→              {o.name}
+    93→            </div>
+    94→          ))}
+    95→        </div>
+    96→      )}
+    97→    </div>
+    98→  );
+    99→}
+   100→
+   101→// ---- layout: fields -> tabs -> sections -> columns (Desk form layout) ----
+   102→type Section = { label: string; collapsible: boolean; depends_on: string; columns: DocField[][] };
+   103→type Tab = { label: string; sections: Section[] };
+   104→
+   105→function buildLayout(fields: DocField[]): Tab[] {
+   106→  const tabs: Tab[] = [];
+   107→  let tab: Tab | null = null;
+   108→  let section: Section | null = null;
+   109→  const newSection = (label: string, collapsible: boolean, depends_on: string): Section => ({
+   110→    label, collapsible, depends_on, columns: [[]],
+   111→  });
+   112→  const ensure = () => {
+   113→    if (!tab) { tab = { label: "Details", sections: [] }; tabs.push(tab); }
+   114→    if (!section) { section = newSection("", false, ""); tab.sections.push(section); }
+   115→  };
+   116→  for (const f of fields) {
+   117→    if (f.fieldtype === "Tab Break") {
+   118→      tab = { label: f.label || "Details", sections: [] };
+   119→      tabs.push(tab);
+   120→      section = null;
+   121→      continue;
+   122→    }
+   123→    if (f.fieldtype === "Section Break") {
+   124→      ensure();
+   125→      section = newSection(f.label || "", f.collapsible, f.depends_on || "");
+   126→      tab!.sections.push(section);
+   127→      continue;
+   128→    }
+   129→    if (f.fieldtype === "Column Break") {
+   130→      ensure();
+   131→      section!.columns.push([]);
+   132→      continue;
+   133→    }
+   134→    ensure();
+   135→    section!.columns[section!.columns.length - 1].push(f);
+   136→  }
+   137→  // Fields before the first Tab Break belong to the first tab (Desk rule):
+   138→  // if the first tab was created implicitly as "Details" and a real tab
+   139→  // follows, merge the implicit tab into the first real one.
+   140→  if (tabs.length > 1 && tabs[0].label === "Details") {
+   141→    const first = tabs[0];
+   142→    tabs[1].sections = [...first.sections, ...tabs[1].sections];
+   143→    tabs.shift();
+   144→  }
+   145→  return tabs.filter((t) => t.sections.some((s) => s.columns.some((c) => c.length > 0)));
+   146→}
+   147→
+   148→export default function DocForm({ doctype, name }: { doctype: string; name?: string }) {
+   149→  const router = useRouter();
+   150→  const [meta, setMeta] = useState<Meta | null>(null);
+   151→  const [values, setValues] = useState<Record<string, unknown>>({});
+   152→  const [grids, setGrids] = useState<Record<string, Record<string, unknown>[]>>({});
+   153→  const [childMeta, setChildMeta] = useState<Record<string, DocField[]>>({});
+   154→  const [history, setHistory] = useState<Detail["history"]>([]);
+   155→  const [connections, setConnections] = useState<Connection[]>([]);
+   156→  const [activeTab, setActiveTab] = useState("");
+   157→  const [error, setError] = useState("");
+   158→  const [notice, setNotice] = useState("");
+   159→  const [saving, setSaving] = useState(false);
+   160→  const [loading, setLoading] = useState(true);
+   161→
+   162→  const isNew = !name;
+   163→
+   164→  useEffect(() => {
+   165→    let cancelled = false;
+   166→    (async () => {
+   167→      setLoading(true);
+   168→      setError("");
+   169→      try {
+   170→        const m = await api<Meta>(`/api/meta/${encodeURIComponent(doctype)}`);
+   171→        if (cancelled) return;
+   172→        setMeta(m);
+   173→        if (m.is_virtual) return;
+   174→        // Child DocType metadata for every Table field (layout rows are
+   175→        // not grid columns — a grid is tabular, not a form).
+   176→        const cm: Record<string, DocField[]> = {};
+   177→        for (const f of m.fields) {
+   178→          if (f.fieldtype === "Table" && f.options) {
+   179→            try {
+   180→              const child = await api<{ fields: DocField[] }>(`/api/meta/${encodeURIComponent(f.options)}`);
+   181→              cm[f.fieldname] = child.fields.filter((x) => !["Tab Break", "Section Break", "Column Break", "HTML", "Button", "Heading", "Fold"].includes(x.fieldtype));
+   182→            } catch { /* child DocType may be virtual; the grid labels it */ }
+   183→          }
+   184→        }
+   185→        if (!cancelled) setChildMeta(cm);
+   186→        if (!isNew) {
+   187→          const d = await api<Detail>(`/api/doc/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}`);
+   188→          if (cancelled) return;
+   189→          setValues(d.doc);
+   190→          setGrids(d.children);
+   191→          setHistory(d.history);
+   192→          try {
+   193→            const c = await api<{ connections: Connection[] }>(`/api/doc/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}/connections`);
+   194→            if (!cancelled) setConnections(c.connections);
+   195→          } catch { /* link counts are informational */ }
+   196→        } else {
+   197→          // New document: apply JSON defaults (Frappe `default`) where set.
+   198→          const init: Record<string, unknown> = {};
+   199→          for (const f of m.fields) {
+   200→            if (!f.default_value) continue;
+   201→            if (["Table", "Tab Break", "Section Break", "Column Break", "HTML", "Button", "Heading", "Fold"].includes(f.fieldtype)) continue;
+   202→            if (f.fieldtype === "Check") init[f.fieldname] = f.default_value === "1" || f.default_value === "true";
+   203→            else if (["Int", "Float", "Percent", "Currency"].includes(f.fieldtype)) {
+   204→              const n = Number(f.default_value);
+   205→              if (Number.isFinite(n)) init[f.fieldname] = f.fieldtype === "Currency" ? Math.round(n * 100) : n;
+   206→            } else init[f.fieldname] = f.default_value;
+   207→          }
+   208→          setValues(init);
+   209→        }
+   210→      } catch (e) {
+   211→        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+   212→      } finally {
+   213→        if (!cancelled) setLoading(false);
+   214→      }
+   215→    })();
+   216→    return () => { cancelled = true; };
+   217→  }, [doctype, name, isNew]);
+   218→
+   219→  const docstatus = Number(values.docstatus ?? 0);
+   220→  const readOnly = !isNew && docstatus !== 0;
+   221→  const needsName = isNew && Boolean(meta) && !meta!.autoname;
+   222→  const [docName, setDocName] = useState("");
+   223→
+   224→  const set = (fieldname: string, v: unknown) => {
+   225→    setValues((prev) => ({ ...prev, [fieldname]: v }));
+   226→    // fetch_from: "<linkfield>.<sourcefield>" — when the link changes,
+   227→    // pull the source field off the linked document (Desk auto-fetch).
+   228→    if (!meta) return;
+   229→    for (const f of meta.fields) {
+   230→      if (!f.fetch_from || !f.fetch_from.startsWith(`${fieldname}.`)) continue;
+   231→      const srcField = f.fetch_from.slice(fieldname.length + 1);
+   232→      const linkField = meta.fields.find((x) => x.fieldname === fieldname);
+   233→      if (!linkField || linkField.fieldtype !== "Link" || !linkField.options || !v) continue;
+   234→      const target = linkField.options;
+   235→      api<{ doc: Record<string, unknown> }>(`/api/doc/${encodeURIComponent(target)}/${encodeURIComponent(String(v))}`)
+   236→        .then((d) => {
+   237→          if (d.doc && d.doc[srcField] !== undefined && d.doc[srcField] !== null && d.doc[srcField] !== "") {
+   238→            setValues((prev) => ({ ...prev, [f.fieldname]: d.doc[srcField] }));
+   239→          }
+   240→        })
+   241→        .catch(() => { /* linked doc may not exist yet */ });
+   242→    }
+   243→  };
+   244→
+   245→  const save = async () => {
+   246→    setSaving(true);
+   247→    setError("");
+   248→    setNotice("");
+   249→    try {
+   250→      const payload: Record<string, unknown> = { ...values };
+   251→      for (const [k, rows] of Object.entries(grids)) payload[k] = rows;
+   252→      let result: { doc: Record<string, unknown> };
+   253→      if (isNew) {
+   254→        if (needsName && !docName.trim()) {
+   255→          setError("Document name is required for this DocType (it has no autoname).");
+   256→          setSaving(false);
+   257→          return;
+   258→        }
+   259→        if (needsName) payload.name = docName.trim();
+   260→        result = await api(`/api/doc/${encodeURIComponent(doctype)}`, { method: "POST", body: JSON.stringify(payload) });
+   261→        setNotice(`${doctype} ${result.doc.name} created.`);
+   262→        router.push(`/doc/${encodeURIComponent(doctype)}/${encodeURIComponent(String(result.doc.name))}`);
+   263→      } else {
+   264→        result = await api(`/api/doc/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}`, { method: "PATCH", body: JSON.stringify(payload) });
+   265→        setValues(result.doc);
+   266→        setNotice("Saved.");
+   267→      }
+   268→    } catch (e) {
+   269→      setError(e instanceof Error ? e.message : String(e));
+   270→    } finally {
+   271→      setSaving(false);
+   272→    }
+   273→  };
+   274→
+   275→  const action = async (path: string, body?: unknown) => {
+   276→    setSaving(true);
+   277→    setError("");
+   278→    setNotice("");
+   279→    try {
+   280→      const result = await api<Record<string, unknown>>(path, body ? { method: "POST", body: JSON.stringify(body) } : { method: "POST" });
+   281→      const summary = JSON.stringify(result, null, 2);
+   282→      setNotice(`Done: ${summary.slice(0, 500)}`);
+   283→      const d = await api<Detail>(`/api/doc/${encodeURIComponent(doctype)}/${encodeURIComponent(name ?? String((result as { doc?: { name?: string } }).doc?.name ?? ""))}`);
+   284→      setValues(d.doc);
+   285→      setGrids(d.children);
+   286→      setHistory(d.history);
+   287→    } catch (e) {
+   288→      setError(e instanceof Error ? e.message : String(e));
+   289→    } finally {
+   290→      setSaving(false);
+   291→    }
+   292→  };
+   293→
+   294→  const mapFrom = async (targetDoctype: string, label: string) => {
+   295→    setSaving(true);
+   296→    setError("");
+   297→    setNotice("");
+   298→    try {
+   299→      const result = await api<{ doc: { name: string }; copied_fields: string[] }>(
+   300→        `/api/doc/${encodeURIComponent(targetDoctype)}/map-from`,
+   301→        { method: "POST", body: JSON.stringify({ source_doctype: doctype, source_name: name }) }
+   302→      );
+   303→      setNotice(`${label}: created ${targetDoctype} ${result.doc.name} from ${doctype} ${name}. Copied fields: ${result.copied_fields.join(", ") || "none — the target shares no fields with the source"}.`);
+   304→      router.push(`/doc/${encodeURIComponent(targetDoctype)}/${encodeURIComponent(String(result.doc.name))}`);
+   305→    } catch (e) {
+   306→      setError(e instanceof Error ? e.message : String(e));
+   307→    } finally {
+   308→      setSaving(false);
+   309→    }
+   310→  };
+   311→
+   312→  if (loading) return <p className="muted">Loading…</p>;
+   313→  if (error && !meta) return <div className="alert error">{error}</div>;
+   314→  if (!meta) return null;
+   315→  if (meta.is_virtual) {
+   316→    return (
+   317→      <div className="alert info">
+   318→        <span className="badge virtual">Virtual</span> {doctype} is a virtual DocType — its rows are computed
+   319→        by its controller ({meta.hooks.controller ?? "no controller found in source"}), not stored. There is no
+   320→        form to fill in.
+   321→      </div>
+   322→    );
+   323→  }
+   324→
+   325→  const tabs = buildLayout(meta.fields.filter((f) => !f.hidden));
+   326→  const currentTab = tabs.find((t) => t.label === activeTab) ?? tabs[0];
+   327→  const isVisible = (f: DocField) => evalCondition(f.depends_on, values);
+   328→  const isRequired = (f: DocField) =>
+   329→    f.reqd || (f.mandatory_depends_on ? evalCondition(f.mandatory_depends_on, values) : false);
+   330→  const isLocked = (f: DocField) =>
+   331→    readOnly || (f.read_only_depends_on ? evalCondition(f.read_only_depends_on, values) : false) || f.read_only;
+   332→
+   333→  const renderField = (f: DocField) => {
+   334→    if (!isVisible(f)) return null;
+   335→    const v = values[f.fieldname];
+   336→    const disabled = isLocked(f);
+   337→    const reqd = isRequired(f);
+   338→    if (f.fieldtype === "Table") {
+   339→      return (
+   340→        <div className="field full" key={f.fieldname}>
+   341→          <label>{f.label}</label>
+   342→          <DocChildGrid
+   343→            field={f}
+   344→            childFields={childMeta[f.fieldname] ?? []}
+   345→            rows={grids[f.fieldname] ?? []}
+   346→            onChange={(rows) => setGrids((g) => ({ ...g, [f.fieldname]: rows }))}
+   347→            readOnly={disabled}
+   348→          />
+   349→        </div>
+   350→      );
+   351→    }
+   352→    if (f.fieldtype === "Check") {
+   353→      return (
+   354→        <div className="field" key={f.fieldname}>
+   355→          <label><input type="checkbox" checked={Boolean(v)} disabled={disabled} onChange={(e) => set(f.fieldname, e.target.checked)} /> {f.label}</label>
+   356→        </div>
+   357→      );
+   358→    }
+   359→    if (f.fieldtype === "Currency") {
+   360→      return (
+   361→        <div className="field" key={f.fieldname}>
+   362→          <label>{f.label} {reqd && <span className="req">*</span>}</label>
+   363→          <input
+   364→            type="number" step="0.01" min="0" disabled={disabled}
+   365→            value={v === null || v === undefined || v === "" ? "" : Number(v) / 100}
+   366→            onChange={(e) => set(f.fieldname, e.target.value === "" ? null : Math.round(Number(e.target.value) * 100))}
+   367→            aria-label={f.label}
+   368→          />
+   369→          <div className="hint">Stored as integer cents · {money(v)}{f.fetch_from ? ` · fetched from ${f.fetch_from}` : ""}</div>
+   370→        </div>
+   371→      );
+   372→    }
+   373→    if (f.fieldtype === "Select") {
+   374→      const opts = f.options.split("\n").map((s) => s.trim()).filter(Boolean);
+   375→      return (
+   376→        <div className="field" key={f.fieldname}>
+   377→          <label>{f.label} {reqd && <span className="req">*</span>}</label>
+   378→          <select value={v === null || v === undefined ? "" : String(v)} disabled={disabled} onChange={(e) => set(f.fieldname, e.target.value || null)} aria-label={f.label}>
+   379→            <option value="">—</option>
+   380→            {opts.map((o) => <option key={o} value={o}>{o}</option>)}
+   381→          </select>
+   382→        </div>
+   383→      );
+   384→    }
+   385→    if (f.fieldtype === "Link" || f.fieldtype === "Dynamic Link") {
+   386→      const target = f.fieldtype === "Link" ? f.options : String(values[`${f.fieldname}_doctype`] ?? "");
+   387→      const val = v === null || v === undefined ? "" : String(v);
+   388→      return (
+   389→        <div className="field" key={f.fieldname}>
+   390→          <label>{f.label} {reqd && <span className="req">*</span>}</label>
+   391→          {target ? (
+   392→            <>
+   393→              <LookupInput doctype={target} value={val} onChange={(x) => set(f.fieldname, x || null)} label={f.label} />
+   394→              <div className="hint" style={{ display: "flex", gap: 8, marginTop: 4 }}>
+   395→                {val && !disabled && (
+   396→                  <Link href={`/doc/${encodeURIComponent(target)}/${encodeURIComponent(val)}`}>↗ Open {val}</Link>
+   397→                )}
+   398→                {!disabled && (
+   399→                  <Link href={`/doc/${encodeURIComponent(target)}`}>+ New {target}</Link>
+   400→                )}
+   401→              </div>
+   402→            </>
+   403→          ) : (
+   404→            <input value={val} disabled={disabled} onChange={(e) => set(f.fieldname, e.target.value || null)} placeholder="Set the linked DocType first" aria-label={f.label} />
+   405→          )}
+   406→          {f.fieldtype === "Dynamic Link" && (
+   407→            <div className="hint">Linked DocType: {target || "—"} (set {f.fieldname}_doctype)</div>
+   408→          )}
+   409→        </div>
+   410→      );
+   411→    }
+   412→    if (f.fieldtype === "Date" || f.fieldtype === "Datetime") {
+   413→      return (
+   414→        <div className="field" key={f.fieldname}>
+   415→          <label>{f.label} {reqd && <span className="req">*</span>}</label>
+   416→          <input type="date" value={v === null || v === undefined ? "" : String(v).slice(0, 10)} disabled={disabled} onChange={(e) => set(f.fieldname, e.target.value || null)} aria-label={f.label} />
+   417→        </div>
+   418→      );
+   419→    }
+   420→    if (f.fieldtype === "Text" || f.fieldtype === "Small Text" || f.fieldtype === "Long Text" || f.fieldtype === "Text Editor" || f.fieldtype === "Code") {
+   421→      return (
+   422→        <div className="field full" key={f.fieldname}>
+   423→          <label>{f.label} {reqd && <span className="req">*</span>}</label>
+   424→          <textarea rows={3} value={v === null || v === undefined ? "" : String(v)} disabled={disabled} onChange={(e) => set(f.fieldname, e.target.value || null)} aria-label={f.label} />
+   425→        </div>
+   426→      );
+   427→    }
+   428→    if (f.fieldtype === "Int" || f.fieldtype === "Float" || f.fieldtype === "Percent") {
+   429→      return (
+   430→        <div className="field" key={f.fieldname}>
+   431→          <label>{f.label} {reqd && <span className="req">*</span>}</label>
+   432→          <input type="number" step="any" value={v === null || v === undefined ? "" : String(v)} disabled={disabled} onChange={(e) => set(f.fieldname, e.target.value === "" ? null : Number(e.target.value))} aria-label={f.label} />
+   433→        </div>
+   434→      );
+   435→    }
+   436→    if (f.fieldtype === "HTML") {
+   437→      return (
+   438→        <div className="field full" key={f.fieldname}>
+   439→          <div dangerouslySetInnerHTML={{ __html: f.options || "" }} />
+   440→        </div>
+   441→      );
+   442→    }
+   443→    if (f.fieldtype === "Button") {
+   444→      const script = meta.scripts.find((s) => s.trigger_field === f.fieldname);
+   445→      return (
+   446→        <div className="field" key={f.fieldname}>
+   447→          <button className="btn" disabled title={script ? `Client script (${script.source_file}): ${script.handler.slice(0, 200)}` : "No client script registered for this button in the Desk metadata"}>
+   448→            {f.label || f.fieldname}
+   449→          </button>
+   450→          <div className="hint">{script ? `Script: ${script.source_file}` : "No script registered"}</div>
+   451→        </div>
+   452→      );
+   453→    }
+   454→    return (
+   455→      <div className="field" key={f.fieldname}>
+   456→        <label>{f.label} {reqd && <span className="req">*</span>}</label>
+   457→        <input value={v === null || v === undefined ? "" : String(v)} disabled={disabled} onChange={(e) => set(f.fieldname, e.target.value || null)} aria-label={f.label} />
+   458→        <div className="hint">{f.fieldtype}</div>
+   459→      </div>
+   460→    );
+   461→  };
+   462→
+   463→  const base = `/api/doc/${encodeURIComponent(doctype)}/${encodeURIComponent(name ?? "")}`;
+   464→  const actions: { id: string; label: string; run: () => void; primary?: boolean }[] = [];
+   465→  if (meta.is_submittable && docstatus === 0) actions.push({ id: "submit", label: "Submit", primary: true, run: () => action(`${base}/submit`) });
+   466→  if (meta.is_submittable && docstatus === 1) actions.push({ id: "cancel", label: "Cancel", run: () => action(`${base}/cancel`) });
+   467→  if (doctype === "CRM Lead" && !isNew) actions.push({ id: "convert", label: "Convert to Deal", primary: true, run: () => action(`${base}/convert`) });
+   468→  if (doctype === "Quotation" && docstatus === 1) actions.push({ id: "convert", label: "Convert to Sales Order", primary: true, run: () => action(`${base}/convert`) });
+   469→  if (doctype === "Expense Claim" && !isNew) {
+   470→    actions.push({ id: "approve", label: "Approve", run: () => action(`${base}/approve`) });
+   471→    actions.push({ id: "reject", label: "Reject", run: () => action(`${base}/reject`) });
+   472→  }
+   473→  if (doctype === "Opportunity" && !isNew) actions.push({ id: "underwrite", label: "Run Underwriting", run: () => action("/api/underwriting", { opportunity: name }) });
+   474→  if (doctype === "Loan" && !isNew) actions.push({ id: "schedule", label: "Build Repayment Schedule", run: () => action("/api/portal/sales/loan-schedule", { loan: name }) });
+   475→  const workflowLabels = new Set(actions.map((a) => a.label));
+   476→
+   477→  // Desk action buttons (app_docaction), grouped the way Desk groups them.
+   478→  // route_new_doc with a target is wired through /api/doc/[target]/map-from.
+   479→  // Everything else renders disabled with its handler named — a button that
+   480→  // looks live and goes nowhere is worse than one that says why it is off.
+   481→  const deskGroups = new Map<string, DocAction[]>();
+   482→  for (const a of meta.actions ?? []) {
+   483→    if (workflowLabels.has(a.label)) continue;
+   484→    const g = deskGroups.get(a.button_group) ?? [];
+   485→    g.push(a);
+   486→    deskGroups.set(a.button_group, g);
+   487→  }
+   488→  const deskWired = (meta.actions ?? []).filter((a) => a.action_type === "route_new_doc" && a.target_doctype).length;
+   489→  const deskTotal = (meta.actions ?? []).length;
+   490→
+   491→  return (
+   492→    <div>
+   493→      {error && <div className="alert error">{error}</div>}
+   494→      {notice && <div className="alert ok" style={{ whiteSpace: "pre-wrap" }}>{notice}</div>}
+   495→      <div className="toolbar">
+   496→        {readOnly ? (
+   497→          <span className={`badge ${docstatus === 1 ? "submitted" : "cancelled"}`}>{docstatus === 1 ? "Submitted" : "Cancelled"}</span>
+   498→        ) : (
+   499→          <span className="badge draft">Draft</span>
+   500→        )}
+   501→        {!readOnly && (
+   502→          <button className="btn primary" onClick={save} disabled={saving}>{saving ? "Saving…" : isNew ? "Create" : "Save"}</button>
+   503→        )}
+   504→        {actions.map((a) => (
+   505→          <button key={a.id} className={`btn${a.primary ? " primary" : ""}`} onClick={a.run} disabled={saving}>{a.label}</button>
+   506→        ))}
+   507→        {readOnly && <span className="muted small">Submitted documents cannot be edited — cancel first.</span>}
+   508→      </div>
+   509→      {!isNew && deskTotal > 0 && (
+   510→        <div className="card" style={{ marginTop: 12 }}>
+   511→          <h2 style={{ marginTop: 0 }}>Actions <span className="muted small">— {deskWired} of {deskTotal} wired from Desk metadata</span></h2>
+   512→          {[...deskGroups.entries()].map(([group, list]) => (
+   513→            <div key={group} style={{ marginBottom: 8 }}>
+   514→              <div className="muted small" style={{ marginBottom: 4 }}>{group}</div>
+   515→              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+   516→                {list.map((a) => {
+   517→                  const wired = a.action_type === "route_new_doc" && Boolean(a.target_doctype);
+   518→                  if (wired) {
+   519→                    return (
+   520→                      <button key={`${group}:${a.label}`} className="btn" disabled={saving} onClick={() => mapFrom(a.target_doctype!, a.label)} title={`Create ${a.target_doctype} from this ${doctype} (mapped doc)`}>
+   521→                        {a.label} →
+   522→                      </button>
+   523→                    );
+   524→                  }
+   525→                  return (
+   526→                    <button key={`${group}:${a.label}`} className="btn" disabled title={`${a.label}: ${a.action_type} — ${a.handler ? a.handler.slice(0, 160) : "no handler captured"} (${a.source_file || "doctype JSON"})`}>
+   527→                      {a.label}
+   528→                    </button>
+   529→                  );
+   530→                })}
+   531→              </div>
+   532→            </div>
+   533→          ))}
+   534→          <p className="muted small" style={{ marginBottom: 0 }}>
+   535→            Buttons with an arrow create the target document from this one. Greyed-out buttons are Desk buttons
+   536→            whose client script or server method has no app endpoint yet — the handler is shown on hover.
+   537→          </p>
+   538→        </div>
+   539→      )}
+   540→      {!isNew && connections.length > 0 && (
+   541→        <div className="card" style={{ marginTop: 12 }}>
+   542→          <h2 style={{ marginTop: 0 }}>Connected records</h2>
+   543→          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+   544→            {connections.map((c) => (
+   545→              c.count === null ? (
+   546→                <span key={`${c.link_doctype}:${c.link_fieldname}`} className="badge" title={c.reason ?? ""}>{c.link_doctype} — {c.reason ?? "not countable"}</span>
+   547→              ) : (
+   548→                <Link key={`${c.link_doctype}:${c.link_fieldname}`} href={`/doc/${encodeURIComponent(c.link_doctype)}?${encodeURIComponent(c.link_fieldname)}=${encodeURIComponent(String(name))}`} className="badge" style={{ textDecoration: "none" }}>
+   549→                  {c.link_doctype} ({c.count})
+   550→                </Link>
+   551→              )
+   552→            ))}
+   553→          </div>
+   554→          <p className="muted small" style={{ marginBottom: 0 }}>Counts come from app_doclink (JSON links + dashboard transactions). Click a pill to open that list filtered to this document.</p>
+   555→        </div>
+   556→      )}
+   557→      <div className="card">
+   558→        {needsName && (
+   559→          <div className="field">
+   560→            <label>Document name <span className="req">*</span></label>
+   561→            <input value={docName} onChange={(e) => setDocName(e.target.value)} placeholder={`e.g. ${doctype === "Account" ? "Sales" : "Main"}`} aria-label="Document name" />
+   562→            <div className="hint">This DocType has no autoname — the name is entered here.</div>
+   563→          </div>
+   564→        )}
+   565→        {tabs.length > 1 && (
+   566→          <div className="toolbar" role="tablist" style={{ marginBottom: 12 }}>
+   567→            {tabs.map((t) => (
+   568→              <button key={t.label} role="tab" aria-selected={currentTab?.label === t.label} className={`btn${currentTab?.label === t.label ? " primary" : ""}`} onClick={() => setActiveTab(t.label)}>
+   569→                {t.label}
+   570→              </button>
+   571→            ))}
+   572→          </div>
+   573→        )}
+   574→        {currentTab && currentTab.sections.map((s, si) => {
+   575→          if (s.depends_on && !evalCondition(s.depends_on, values)) return null;
+   576→          const body = s.columns.length === 1 ? (
+   577→            <div className="form-grid">
+   578→              {s.columns[0].map(renderField)}
+   579→            </div>
+   580→          ) : (
+   581→            <div className="form-grid" style={{ gridTemplateColumns: `repeat(${s.columns.length}, 1fr)` }}>
+   582→              {s.columns.map((col, ci) => (
+   583→                <div key={ci}>{col.map(renderField)}</div>
+   584→              ))}
+   585→            </div>
+   586→          );
+   587→          if (!s.label) return <div key={si}>{body}</div>;
+   588→          return s.collapsible ? (
+   589→            <details key={si} style={{ marginBottom: 12 }}>
+   590→              <summary style={{ cursor: "pointer", fontWeight: 600, marginBottom: 8 }}>{s.label}</summary>
+   591→              {body}
+   592→            </details>
+   593→          ) : (
+   594→            <div key={si} style={{ marginBottom: 12 }}>
+   595→              <h3 style={{ margin: "0 0 8px" }}>{s.label}</h3>
+   596→              {body}
+   597→            </div>
+   598→          );
+   599→        })}
+   600→      </div>
+   601→      {!isNew && history.length > 0 && (
+   602→        <div className="card">
+   603→          <h2>Record history</h2>
+   604→          <table>
+   605→            <thead><tr><th>When</th><th>Action</th><th>By</th><th>Changes</th></tr></thead>
+   606→            <tbody>
+   607→              {history.map((h, i) => (
+   608→                <tr key={i}>
+   609→                  <td className="small">{String(h.created_at).slice(0, 19).replace("T", " ")}</td>
+   610→                  <td>{h.action}</td>
+   611→                  <td>{h.actor}</td>
+   612→                  <td className="mono small">{JSON.stringify(h.changes)}</td>
+   613→                </tr>
+   614→              ))}
+   615→            </tbody>
+   616→          </table>
+   617→        </div>
+   618→      )}
+   619→      {(meta.scripts?.length > 0 || (meta.doc_events?.length ?? 0) > 0) && (
+   620→        <div className="card">
+   621→          <h2>Behavior <span className="muted small">— from the Desk metadata, not hardcoded</span></h2>
+   622→          {meta.scripts && meta.scripts.length > 0 && (
+   623→            <>
+   624→              <h3>Client scripts ({meta.scripts.length})</h3>
+   625→              <p className="muted small">Field triggers and form events parsed from the .js files. Shown here so the behavior is visible; the triggers themselves are not executed client-side.</p>
+   626→              <table>
+   627→                <thead><tr><th>Trigger</th><th>Event</th><th>Type</th><th>Source</th></tr></thead>
+   628→                <tbody>
+   629→                  {meta.scripts.slice(0, 30).map((s, i) => (
+   630→                    <tr key={i}>
+   631→                      <td>{s.trigger_field ?? "—"}</td>
+   632→                      <td>{s.trigger_event}</td>
+   633→                      <td>{s.trigger_type}</td>
+   634→                      <td className="small muted">{s.source_file}</td>
+   635→                    </tr>
+   636→                  ))}
+   637→                </tbody>
+   638→              </table>
+   639→              {meta.scripts.length > 30 && <p className="muted small">…and {meta.scripts.length - 30} more.</p>}
+   640→            </>
+   641→          )}
+   642→          {meta.doc_events && meta.doc_events.length > 0 && (
+   643→            <>
+   644→              <h3>Server hooks ({meta.doc_events.length})</h3>
+   645→              <table>
+   646→                <thead><tr><th>Event</th><th>Handler</th><th>App</th></tr></thead>
+   647→                <tbody>
+   648→                  {meta.doc_events.map((e, i) => (
+   649→                    <tr key={i}>
+   650→                      <td>{e.event}</td>
+   651→                      <td className="mono small">{e.handler}</td>
+   652→                      <td>{e.app}</td>
+   653→                    </tr>
+   654→                  ))}
+   655→                </tbody>
+   656→              </table>
+   657→            </>
+   658→          )}
+   659→        </div>
+   660→      )}
+   661→    </div>
+   662→  );
+   663→}
+   664→

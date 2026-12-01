@@ -1,23 +1,28 @@
-// components/DocForm.tsx — the generic document form for any DocType.
-// Everything on the form comes from runtime metadata, the way Frappe Desk
-// does it: fields + layout (Tab/Section/Column Breaks) from
+// components/DocForm.tsx — the Desk form screen for any DocType, rendered
+// the way Frappe Desk renders it: a form header (record title, status chip,
+// Save + the workflow buttons + the app_docaction button groups as a Create ▾
+// menu and a ⋯ More menu), connections as Desk pills with counts above the
+// form, Tab Breaks as tabs, Section Breaks as collapsible cards with small-
+// caps headers, Column Breaks as grid columns, labels above controls.
+// Behavior metadata (client scripts, server hooks) is presented in Desk
+// panels below the form — data, never a dead button: buttons Desk defines
+// whose handler has no endpoint here show in the menu with the handler
+// named and a "not wired" tag.
+// Everything on the form comes from runtime metadata: fields + layout from
 // app_docfield_render, conditional visibility from depends_on /
 // mandatory_depends_on / read_only_depends_on (sandboxed evaluator in
 // lib/client), fetch_from auto-fill, action buttons from app_docaction,
 // related-record pills from app_doclink, scripts from app_docscript.
 // Currency edits in dollars and saves as integer cents. Link fields get an
 // async lookup plus click-through (↗) and "+ New". Table fields get an
-// inline child grid. The workflow bar shows only the actions this document
-// actually supports, and every action writes a visible result into the
-// page — never a toast-only dead end. Buttons Desk defines but this app
-// has no endpoint for render disabled with the handler named, never as a
-// live button that goes nowhere.
+// inline child grid.
 "use client";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { api, money, evalCondition } from "@/lib/client";
+import { ChevronDown, ChevronRight, ExternalLink, Plus } from "lucide-react";
+import { api, money, evalCondition, docStatusBadge } from "@/lib/client";
 import type { DocField, DocAction, DocLink, DocScript, DocEvent } from "@/lib/meta";
 import DocChildGrid from "./DocChildGrid";
 
@@ -53,9 +58,11 @@ type Connection = {
   reason?: string;
 };
 
+// The Desk link control: typeahead over /api/lookup; picking a value fills
+// the field; the row below carries the click-through (↗) and + New.
 function LookupInput({
-  doctype, value, onChange, label,
-}: { doctype: string; value: string; onChange: (v: string) => void; label: string }) {
+  doctype, value, onChange, label, disabled,
+}: { doctype: string; value: string; onChange: (v: string) => void; label: string; disabled?: boolean }) {
   const [opts, setOpts] = useState<{ name: string }[]>([]);
   const [open, setOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -72,9 +79,10 @@ function LookupInput({
     }, 300);
   };
   return (
-    <div style={{ position: "relative" }}>
+    <div className="desk-link">
       <input
         value={value}
+        disabled={disabled}
         onChange={(e) => { onChange(e.target.value); search(e.target.value); }}
         onFocus={() => search(value)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
@@ -82,15 +90,11 @@ function LookupInput({
         aria-label={label}
       />
       {open && opts.length > 0 && (
-        <div style={{ position: "absolute", zIndex: 20, background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 8, width: "100%", maxHeight: 200, overflowY: "auto", boxShadow: "0 8px 24px rgba(0,0,0,0.12)" }}>
+        <div className="lookup-list">
           {opts.map((o) => (
-            <div
-              key={o.name}
-              style={{ padding: "8px 10px", cursor: "pointer" }}
-              onMouseDown={() => { onChange(o.name); setOpen(false); }}
-            >
+            <button key={o.name} type="button" onMouseDown={() => { onChange(o.name); setOpen(false); }}>
               {o.name}
-            </div>
+            </button>
           ))}
         </div>
       )}
@@ -102,7 +106,11 @@ function LookupInput({
 type Section = { label: string; collapsible: boolean; depends_on: string; columns: DocField[][] };
 type Tab = { label: string; sections: Section[] };
 
-function buildLayout(fields: DocField[]): Tab[] {
+export type { Section, Tab };
+
+// Shared with the DocType screen (/frappe/doctype/[name]) so the form
+// preview there renders with exactly the form's layout logic.
+export function buildLayout(fields: DocField[]): Tab[] {
   const tabs: Tab[] = [];
   let tab: Tab | null = null;
   let section: Section | null = null;
@@ -145,7 +153,7 @@ function buildLayout(fields: DocField[]): Tab[] {
   return tabs.filter((t) => t.sections.some((s) => s.columns.some((c) => c.length > 0)));
 }
 
-export default function DocForm({ doctype, name }: { doctype: string; name?: string }) {
+export default function DocForm({ doctype, name, mapFromSource }: { doctype: string; name?: string; mapFromSource?: { doctype: string; name: string } }) {
   const router = useRouter();
   const [meta, setMeta] = useState<Meta | null>(null);
   const [values, setValues] = useState<Record<string, unknown>>({});
@@ -158,6 +166,8 @@ export default function DocForm({ doctype, name }: { doctype: string; name?: str
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [menu, setMenu] = useState<"" | "create" | "more">("");
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
 
   const isNew = !name;
 
@@ -193,6 +203,26 @@ export default function DocForm({ doctype, name }: { doctype: string; name?: str
             const c = await api<{ connections: Connection[] }>(`/api/doc/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}/connections`);
             if (!cancelled) setConnections(c.connections);
           } catch { /* link counts are informational */ }
+        } else if (mapFromSource) {
+          // New document mapped from another (Desk's open_mapped_doc): the
+          // target form opens pre-filled from the source document — shared
+          // fields, the source selector, child rows — and the user completes
+          // and saves it like any new document. Nothing is inserted yet.
+          const mapped = await api<{ payload: Record<string, unknown>; copied_fields: string[] }>(
+            `/api/doc/${encodeURIComponent(doctype)}/map-from?source_doctype=${encodeURIComponent(mapFromSource.doctype)}&source_name=${encodeURIComponent(mapFromSource.name)}`
+          );
+          if (cancelled) return;
+          const vals: Record<string, unknown> = {};
+          const childGrids: Record<string, Record<string, unknown>[]> = {};
+          for (const f of m.fields) {
+            const v = mapped.payload[f.fieldname];
+            if (v === undefined) continue;
+            if (f.fieldtype === "Table") childGrids[f.fieldname] = Array.isArray(v) ? v as Record<string, unknown>[] : [];
+            else if (!["Tab Break", "Section Break", "Column Break", "HTML", "Button", "Heading", "Fold"].includes(f.fieldtype)) vals[f.fieldname] = v;
+          }
+          setValues(vals);
+          setGrids(childGrids);
+          setNotice(`Pre-filled from ${mapFromSource.doctype} ${mapFromSource.name} — copied: ${mapped.copied_fields.join(", ") || "none — the target shares no fields with the source"}.`);
         } else {
           // New document: apply JSON defaults (Frappe `default`) where set.
           const init: Record<string, unknown> = {};
@@ -215,6 +245,22 @@ export default function DocForm({ doctype, name }: { doctype: string; name?: str
     })();
     return () => { cancelled = true; };
   }, [doctype, name, isNew]);
+
+  // Close the Desk menus on outside click / Escape.
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (e: MouseEvent) => {
+      const el = e.target as HTMLElement;
+      if (!el.closest(".desk-menu-wrap")) setMenu("");
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(""); };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menu]);
 
   const docstatus = Number(values.docstatus ?? 0);
   const readOnly = !isNew && docstatus !== 0;
@@ -291,22 +337,12 @@ export default function DocForm({ doctype, name }: { doctype: string; name?: str
     }
   };
 
-  const mapFrom = async (targetDoctype: string, label: string) => {
-    setSaving(true);
-    setError("");
-    setNotice("");
-    try {
-      const result = await api<{ doc: { name: string }; copied_fields: string[] }>(
-        `/api/doc/${encodeURIComponent(targetDoctype)}/map-from`,
-        { method: "POST", body: JSON.stringify({ source_doctype: doctype, source_name: name }) }
-      );
-      setNotice(`${label}: created ${targetDoctype} ${result.doc.name} from ${doctype} ${name}. Copied fields: ${result.copied_fields.join(", ") || "none — the target shares no fields with the source"}.`);
-      router.push(`/doc/${encodeURIComponent(targetDoctype)}/${encodeURIComponent(String(result.doc.name))}`);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSaving(false);
-    }
+  const mapFrom = (targetDoctype: string) => {
+    // Desk's open_mapped_doc: open the target's NEW form pre-filled from
+    // this document (?from=<doctype>/<name>) — nothing is inserted until
+    // the user completes and saves it, exactly like Desk.
+    setMenu("");
+    router.push(`/doc/${encodeURIComponent(targetDoctype)}/new?from=${encodeURIComponent(`${doctype}/${name ?? ""}`)}`);
   };
 
   if (loading) return <p className="muted">Loading…</p>;
@@ -337,7 +373,7 @@ export default function DocForm({ doctype, name }: { doctype: string; name?: str
     const reqd = isRequired(f);
     if (f.fieldtype === "Table") {
       return (
-        <div className="field full" key={f.fieldname}>
+        <div className="desk-field span-2" key={f.fieldname}>
           <label>{f.label}</label>
           <DocChildGrid
             field={f}
@@ -351,14 +387,18 @@ export default function DocForm({ doctype, name }: { doctype: string; name?: str
     }
     if (f.fieldtype === "Check") {
       return (
-        <div className="field" key={f.fieldname}>
-          <label><input type="checkbox" checked={Boolean(v)} disabled={disabled} onChange={(e) => set(f.fieldname, e.target.checked)} /> {f.label}</label>
+        <div className="desk-field" key={f.fieldname}>
+          <label>{f.label} {reqd && <span className="req">*</span>}</label>
+          <div className="frow">
+            <input type="checkbox" checked={Boolean(v)} disabled={disabled} onChange={(e) => set(f.fieldname, e.target.checked)} aria-label={f.label} />
+          </div>
+          {f.description && <div className="hint">{f.description}</div>}
         </div>
       );
     }
     if (f.fieldtype === "Currency") {
       return (
-        <div className="field" key={f.fieldname}>
+        <div className="desk-field" key={f.fieldname}>
           <label>{f.label} {reqd && <span className="req">*</span>}</label>
           <input
             type="number" step="0.01" min="0" disabled={disabled}
@@ -366,19 +406,20 @@ export default function DocForm({ doctype, name }: { doctype: string; name?: str
             onChange={(e) => set(f.fieldname, e.target.value === "" ? null : Math.round(Number(e.target.value) * 100))}
             aria-label={f.label}
           />
-          <div className="hint">Stored as integer cents · {money(v)}{f.fetch_from ? ` · fetched from ${f.fetch_from}` : ""}</div>
+          <div className="hint">{money(v)} · stored as integer cents{f.fetch_from ? ` · fetched from ${f.fetch_from}` : ""}</div>
         </div>
       );
     }
     if (f.fieldtype === "Select") {
       const opts = f.options.split("\n").map((s) => s.trim()).filter(Boolean);
       return (
-        <div className="field" key={f.fieldname}>
+        <div className="desk-field" key={f.fieldname}>
           <label>{f.label} {reqd && <span className="req">*</span>}</label>
           <select value={v === null || v === undefined ? "" : String(v)} disabled={disabled} onChange={(e) => set(f.fieldname, e.target.value || null)} aria-label={f.label}>
             <option value="">—</option>
             {opts.map((o) => <option key={o} value={o}>{o}</option>)}
           </select>
+          {f.description && <div className="hint">{f.description}</div>}
         </div>
       );
     }
@@ -386,56 +427,60 @@ export default function DocForm({ doctype, name }: { doctype: string; name?: str
       const target = f.fieldtype === "Link" ? f.options : String(values[`${f.fieldname}_doctype`] ?? "");
       const val = v === null || v === undefined ? "" : String(v);
       return (
-        <div className="field" key={f.fieldname}>
+        <div className="desk-field" key={f.fieldname}>
           <label>{f.label} {reqd && <span className="req">*</span>}</label>
           {target ? (
             <>
-              <LookupInput doctype={target} value={val} onChange={(x) => set(f.fieldname, x || null)} label={f.label} />
-              <div className="hint" style={{ display: "flex", gap: 8, marginTop: 4 }}>
+              <LookupInput doctype={target} value={val} onChange={(x) => set(f.fieldname, x || null)} label={f.label} disabled={disabled} />
+              <div className="hint">
                 {val && !disabled && (
-                  <Link href={`/doc/${encodeURIComponent(target)}/${encodeURIComponent(val)}`}>↗ Open {val}</Link>
+                  <Link href={`/doc/${encodeURIComponent(target)}/${encodeURIComponent(val)}`}><ExternalLink size={10} aria-hidden /> Open {val}</Link>
                 )}
                 {!disabled && (
-                  <Link href={`/doc/${encodeURIComponent(target)}`}>+ New {target}</Link>
+                  <Link href={`/doc/${encodeURIComponent(target)}`}><Plus size={10} aria-hidden /> New {target}</Link>
                 )}
+                {f.fieldtype === "Dynamic Link" && <span>Linked DocType: {target || "—"} (set {f.fieldname}_doctype)</span>}
               </div>
             </>
           ) : (
-            <input value={val} disabled={disabled} onChange={(e) => set(f.fieldname, e.target.value || null)} placeholder="Set the linked DocType first" aria-label={f.label} />
-          )}
-          {f.fieldtype === "Dynamic Link" && (
-            <div className="hint">Linked DocType: {target || "—"} (set {f.fieldname}_doctype)</div>
+            <>
+              <input value={val} disabled={disabled} onChange={(e) => set(f.fieldname, e.target.value || null)} placeholder="Set the linked DocType first" aria-label={f.label} />
+              {f.fieldtype === "Dynamic Link" && <div className="hint">Linked DocType: — (set {f.fieldname}_doctype)</div>}
+            </>
           )}
         </div>
       );
     }
     if (f.fieldtype === "Date" || f.fieldtype === "Datetime") {
       return (
-        <div className="field" key={f.fieldname}>
+        <div className="desk-field" key={f.fieldname}>
           <label>{f.label} {reqd && <span className="req">*</span>}</label>
           <input type="date" value={v === null || v === undefined ? "" : String(v).slice(0, 10)} disabled={disabled} onChange={(e) => set(f.fieldname, e.target.value || null)} aria-label={f.label} />
+          {f.description && <div className="hint">{f.description}</div>}
         </div>
       );
     }
     if (f.fieldtype === "Text" || f.fieldtype === "Small Text" || f.fieldtype === "Long Text" || f.fieldtype === "Text Editor" || f.fieldtype === "Code") {
       return (
-        <div className="field full" key={f.fieldname}>
+        <div className="desk-field span-2" key={f.fieldname}>
           <label>{f.label} {reqd && <span className="req">*</span>}</label>
           <textarea rows={3} value={v === null || v === undefined ? "" : String(v)} disabled={disabled} onChange={(e) => set(f.fieldname, e.target.value || null)} aria-label={f.label} />
+          {f.description && <div className="hint">{f.description}</div>}
         </div>
       );
     }
     if (f.fieldtype === "Int" || f.fieldtype === "Float" || f.fieldtype === "Percent") {
       return (
-        <div className="field" key={f.fieldname}>
+        <div className="desk-field" key={f.fieldname}>
           <label>{f.label} {reqd && <span className="req">*</span>}</label>
           <input type="number" step="any" value={v === null || v === undefined ? "" : String(v)} disabled={disabled} onChange={(e) => set(f.fieldname, e.target.value === "" ? null : Number(e.target.value))} aria-label={f.label} />
+          {f.description && <div className="hint">{f.description}</div>}
         </div>
       );
     }
     if (f.fieldtype === "HTML") {
       return (
-        <div className="field full" key={f.fieldname}>
+        <div className="desk-field span-2" key={f.fieldname}>
           <div dangerouslySetInnerHTML={{ __html: f.options || "" }} />
         </div>
       );
@@ -443,7 +488,8 @@ export default function DocForm({ doctype, name }: { doctype: string; name?: str
     if (f.fieldtype === "Button") {
       const script = meta.scripts.find((s) => s.trigger_field === f.fieldname);
       return (
-        <div className="field" key={f.fieldname}>
+        <div className="desk-field" key={f.fieldname}>
+          <label>{f.label || f.fieldname}</label>
           <button className="btn" disabled title={script ? `Client script (${script.source_file}): ${script.handler.slice(0, 200)}` : "No client script registered for this button in the Desk metadata"}>
             {f.label || f.fieldname}
           </button>
@@ -452,10 +498,10 @@ export default function DocForm({ doctype, name }: { doctype: string; name?: str
       );
     }
     return (
-      <div className="field" key={f.fieldname}>
+      <div className="desk-field" key={f.fieldname}>
         <label>{f.label} {reqd && <span className="req">*</span>}</label>
         <input value={v === null || v === undefined ? "" : String(v)} disabled={disabled} onChange={(e) => set(f.fieldname, e.target.value || null)} aria-label={f.label} />
-        <div className="hint">{f.fieldtype}</div>
+        <div className="hint">{f.fieldtype}{f.description ? ` · ${f.description}` : ""}</div>
       </div>
     );
   };
@@ -474,188 +520,283 @@ export default function DocForm({ doctype, name }: { doctype: string; name?: str
   if (doctype === "Loan" && !isNew) actions.push({ id: "schedule", label: "Build Repayment Schedule", run: () => action("/api/portal/sales/loan-schedule", { loan: name }) });
   const workflowLabels = new Set(actions.map((a) => a.label));
 
-  // Desk action buttons (app_docaction), grouped the way Desk groups them.
+  // Desk action buttons (app_docaction), grouped the way Desk groups them:
+  // the Create group becomes the Create ▾ menu in the form header; every
+  // other group lands in the ⋯ More menu with its group name as separator.
   // route_new_doc with a target is wired through /api/doc/[target]/map-from.
-  // Everything else renders disabled with its handler named — a button that
-  // looks live and goes nowhere is worse than one that says why it is off.
-  const deskGroups = new Map<string, DocAction[]>();
-  for (const a of meta.actions ?? []) {
-    if (workflowLabels.has(a.label)) continue;
-    const g = deskGroups.get(a.button_group) ?? [];
-    g.push(a);
-    deskGroups.set(a.button_group, g);
-  }
-  const deskWired = (meta.actions ?? []).filter((a) => a.action_type === "route_new_doc" && a.target_doctype).length;
-  const deskTotal = (meta.actions ?? []).length;
+  const deskActions = (meta.actions ?? []).filter((a) => !workflowLabels.has(a.label));
+  const createActions = deskActions.filter((a) => a.button_group === "Create");
+  const moreActions = deskActions.filter((a) => a.button_group !== "Create");
+  const moreGroups = [...new Set(moreActions.map((a) => a.button_group))];
+  const wiredCount = (meta.actions ?? []).filter((a) => a.action_type === "route_new_doc" && a.target_doctype).length;
+
+  const status = docStatusBadge(docstatus);
+  const modified = String(values.modified ?? "");
+  const modifiedBy = String(values.modified_by ?? "");
+
+  const sectionOpen = (key: string, collapsible: boolean) =>
+    collapsible ? (openSections[key] ?? false) : true;
+
+  const renderSection = (s: Section, tabLabel: string, si: number) => {
+    if (s.depends_on && !evalCondition(s.depends_on, values)) return null;
+    const body = s.columns.length === 1 ? (
+      <div className="desk-cols cols-1">{s.columns[0].map(renderField)}</div>
+    ) : (
+      <div className="desk-cols">
+        {s.columns.map((col, ci) => (
+          <div key={ci} style={{ display: "contents" }}>{col.map(renderField)}</div>
+        ))}
+      </div>
+    );
+    const key = `${tabLabel}:${si}`;
+    if (!s.label) return <div key={si} className="desk-section" style={{ border: "none", background: "transparent", padding: 0, margin: 0 }}>{body}</div>;
+    const open = sectionOpen(key, s.collapsible);
+    return (
+      <div key={si} className={`desk-section${open ? " open" : ""}`}>
+        <button
+          type="button"
+          className="desk-section-head"
+          aria-expanded={open}
+          onClick={s.collapsible ? () => setOpenSections((o) => ({ ...o, [key]: !open })) : undefined}
+          style={s.collapsible ? undefined : { cursor: "default" }}
+        >
+          <span className="s-label">{s.label}</span>
+          {s.collapsible && <span className="s-caret"><ChevronDown size={14} aria-hidden /></span>}
+        </button>
+        {open && <div className="desk-section-body">{body}</div>}
+      </div>
+    );
+  };
 
   return (
     <div>
       {error && <div className="alert error">{error}</div>}
       {notice && <div className="alert ok" style={{ whiteSpace: "pre-wrap" }}>{notice}</div>}
-      <div className="toolbar">
-        {readOnly ? (
-          <span className={`badge ${docstatus === 1 ? "submitted" : "cancelled"}`}>{docstatus === 1 ? "Submitted" : "Cancelled"}</span>
-        ) : (
-          <span className="badge draft">Draft</span>
-        )}
-        {!readOnly && (
-          <button className="btn primary" onClick={save} disabled={saving}>{saving ? "Saving…" : isNew ? "Create" : "Save"}</button>
-        )}
-        {actions.map((a) => (
-          <button key={a.id} className={`btn${a.primary ? " primary" : ""}`} onClick={a.run} disabled={saving}>{a.label}</button>
-        ))}
-        {readOnly && <span className="muted small">Submitted documents cannot be edited — cancel first.</span>}
-      </div>
-      {!isNew && deskTotal > 0 && (
-        <div className="card" style={{ marginTop: 12 }}>
-          <h2 style={{ marginTop: 0 }}>Actions <span className="muted small">— {deskWired} of {deskTotal} wired from Desk metadata</span></h2>
-          {[...deskGroups.entries()].map(([group, list]) => (
-            <div key={group} style={{ marginBottom: 8 }}>
-              <div className="muted small" style={{ marginBottom: 4 }}>{group}</div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                {list.map((a) => {
-                  const wired = a.action_type === "route_new_doc" && Boolean(a.target_doctype);
-                  if (wired) {
+
+      {/* The Desk form header: crumbs, title + status, actions right. */}
+      <div className="desk-head">
+        <div className="desk-title-wrap">
+          <div className="crumbs" style={{ marginBottom: 4 }}>
+            <Link href={`/doc/${encodeURIComponent(doctype)}`}>{doctype}</Link>
+            <span className="sep" aria-hidden>/</span>
+            <span className="cur">{isNew ? "New" : (name ?? "")}</span>
+          </div>
+          <h2 className="desk-title">
+            {isNew ? `New ${doctype}` : (name ?? "")}
+            {!isNew && <span className={`badge ${status.cls}`}>{status.label}</span>}
+            {meta.is_virtual && <span className="badge virtual">Virtual</span>}
+          </h2>
+          <div className="desk-sub">
+            <span className="mono">{isNew ? `new · autoname ${meta.autoname || "manual"}` : String(name ?? "")}</span>
+            {!isNew && modified && (
+              <>
+                <span className="sep" aria-hidden>·</span>
+                <span>Modified {modified.slice(0, 16).replace("T", " ")}{modifiedBy ? ` by ${modifiedBy}` : ""}</span>
+              </>
+            )}
+            {!readOnly && <><span className="sep" aria-hidden>·</span><span className="muted">Draft — editable</span></>}
+          </div>
+        </div>
+        <div className="desk-actions">
+          {!readOnly && (
+            <button className="btn primary" onClick={save} disabled={saving}>{saving ? "Saving…" : isNew ? "Create" : "Save"}</button>
+          )}
+          {actions.map((a) => (
+            <button key={a.id} className={`btn${a.primary ? " primary" : ""}`} onClick={a.run} disabled={saving}>{a.label}</button>
+          ))}
+          {!isNew && createActions.length > 0 && (
+            <div className="desk-menu-wrap">
+              <button className="btn" onClick={() => setMenu(menu === "create" ? "" : "create")} aria-haspopup="true" aria-expanded={menu === "create"}>
+                Create <ChevronDown size={12} aria-hidden />
+              </button>
+              {menu === "create" && (
+                <div className="desk-menu" role="menu">
+                  <div className="m-head">Create — Desk buttons ({wiredCount} of {(meta.actions ?? []).length} wired)</div>
+                  {createActions.map((a) => {
+                    const wired = a.action_type === "route_new_doc" && Boolean(a.target_doctype);
+                    if (wired) {
+                      return (
+                        <button key={`c:${a.label}`} className="m-item" onClick={() => { setMenu(""); mapFrom(a.target_doctype!); }} role="menuitem">
+                          {a.label}
+                          <span className="tag live">→ {a.target_doctype}</span>
+                        </button>
+                      );
+                    }
                     return (
-                      <button key={`${group}:${a.label}`} className="btn" disabled={saving} onClick={() => mapFrom(a.target_doctype!, a.label)} title={`Create ${a.target_doctype} from this ${doctype} (mapped doc)`}>
-                        {a.label} →
+                      <button key={`c:${a.label}`} className="m-item" disabled title={`${a.label}: ${a.action_type} — ${a.handler ? a.handler.slice(0, 200) : "no handler captured"} (${a.source_file || "doctype JSON"})`} role="menuitem">
+                        {a.label}
+                        <span className="tag">not wired</span>
                       </button>
                     );
-                  }
-                  return (
-                    <button key={`${group}:${a.label}`} className="btn" disabled title={`${a.label}: ${a.action_type} — ${a.handler ? a.handler.slice(0, 160) : "no handler captured"} (${a.source_file || "doctype JSON"})`}>
-                      {a.label}
-                    </button>
-                  );
-                })}
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+          {!isNew && moreActions.length > 0 && (
+            <div className="desk-menu-wrap">
+              <button className="btn ghost" onClick={() => setMenu(menu === "more" ? "" : "more")} aria-haspopup="true" aria-expanded={menu === "more"} title={`Desk button groups: ${moreGroups.join(", ")}`} aria-label="More actions">
+                ⋯
+              </button>
+              {menu === "more" && (
+                <div className="desk-menu" role="menu">
+                  {moreGroups.map((g) => (
+                    <div key={g}>
+                      <div className="m-head">{g}</div>
+                      {moreActions.filter((a) => a.button_group === g).map((a) => {
+                        const wired = a.action_type === "route_new_doc" && Boolean(a.target_doctype);
+                        if (wired) {
+                          return (
+                            <button key={`${g}:${a.label}`} className="m-item" onClick={() => { setMenu(""); mapFrom(a.target_doctype!); }} role="menuitem">
+                              {a.label}
+                              <span className="tag live">→ {a.target_doctype}</span>
+                            </button>
+                          );
+                        }
+                        return (
+                          <button key={`${g}:${a.label}`} className="m-item" disabled title={`${a.label}: ${a.action_type} — ${a.handler ? a.handler.slice(0, 200) : "no handler captured"} (${a.source_file || "doctype JSON"})`} role="menuitem">
+                            {a.label}
+                            <span className="tag">not wired</span>
+                          </button>
+                        );
+                      })}
+                      <div className="m-sep" />
+                    </div>
+                  ))}
+                  <div className="m-head">Notes</div>
+                  <div style={{ padding: "2px 10px 8px", fontSize: 10, color: "var(--text-3)" }}>
+                    Buttons with → create the target document from this one (mapped doc). “Not wired” buttons are
+                    Desk buttons whose client script or server method has no app endpoint yet — hover for the handler.
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          {readOnly && <span className="muted small">Submitted documents cannot be edited — cancel first.</span>}
+        </div>
+      </div>
+
+      {/* Connections — Desk renders these pills above the form. */}
+      {!isNew && connections.length > 0 && (
+        <div className="desk-pills">
+          {connections.map((c) => (
+            c.count === null ? (
+              <span key={`${c.link_doctype}:${c.link_fieldname}`} className="desk-pill ghost" title={c.reason ?? ""}>
+                {c.link_doctype}
+                <span className="pill-count">—</span>
+              </span>
+            ) : (
+              <Link key={`${c.link_doctype}:${c.link_fieldname}`} href={`/doc/${encodeURIComponent(c.link_doctype)}?${encodeURIComponent(c.link_fieldname)}=${encodeURIComponent(String(name))}`} className="desk-pill">
+                {c.link_doctype}
+                <span className="pill-count">{c.count}</span>
+              </Link>
+            )
+          ))}
+        </div>
+      )}
+
+      <div className="desk-section">
+        {needsName && (
+          <div className="desk-section-body" style={{ border: "none" }}>
+            <div className="desk-cols cols-1">
+              <div className="desk-field">
+                <label>Document name <span className="req">*</span></label>
+                <input value={docName} onChange={(e) => setDocName(e.target.value)} placeholder={`e.g. ${doctype === "Account" ? "Sales" : "Main"}`} aria-label="Document name" />
+                <div className="hint">This DocType has no autoname — the name is entered here.</div>
               </div>
             </div>
-          ))}
-          <p className="muted small" style={{ marginBottom: 0 }}>
-            Buttons with an arrow create the target document from this one. Greyed-out buttons are Desk buttons
-            whose client script or server method has no app endpoint yet — the handler is shown on hover.
-          </p>
-        </div>
-      )}
-      {!isNew && connections.length > 0 && (
-        <div className="card" style={{ marginTop: 12 }}>
-          <h2 style={{ marginTop: 0 }}>Connected records</h2>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-            {connections.map((c) => (
-              c.count === null ? (
-                <span key={`${c.link_doctype}:${c.link_fieldname}`} className="badge" title={c.reason ?? ""}>{c.link_doctype} — {c.reason ?? "not countable"}</span>
-              ) : (
-                <Link key={`${c.link_doctype}:${c.link_fieldname}`} href={`/doc/${encodeURIComponent(c.link_doctype)}?${encodeURIComponent(c.link_fieldname)}=${encodeURIComponent(String(name))}`} className="badge" style={{ textDecoration: "none" }}>
-                  {c.link_doctype} ({c.count})
-                </Link>
-              )
-            ))}
-          </div>
-          <p className="muted small" style={{ marginBottom: 0 }}>Counts come from app_doclink (JSON links + dashboard transactions). Click a pill to open that list filtered to this document.</p>
-        </div>
-      )}
-      <div className="card">
-        {needsName && (
-          <div className="field">
-            <label>Document name <span className="req">*</span></label>
-            <input value={docName} onChange={(e) => setDocName(e.target.value)} placeholder={`e.g. ${doctype === "Account" ? "Sales" : "Main"}`} aria-label="Document name" />
-            <div className="hint">This DocType has no autoname — the name is entered here.</div>
           </div>
         )}
         {tabs.length > 1 && (
-          <div className="toolbar" role="tablist" style={{ marginBottom: 12 }}>
+          <div className="tabs" role="tablist" style={{ padding: "4px 16px 0", margin: "0 -16px 12px", borderBottom: "1px solid var(--border)" }}>
             {tabs.map((t) => (
-              <button key={t.label} role="tab" aria-selected={currentTab?.label === t.label} className={`btn${currentTab?.label === t.label ? " primary" : ""}`} onClick={() => setActiveTab(t.label)}>
+              <button key={t.label} role="tab" aria-selected={currentTab?.label === t.label} className={currentTab?.label === t.label ? "active" : ""} onClick={() => setActiveTab(t.label)}>
                 {t.label}
               </button>
             ))}
           </div>
         )}
-        {currentTab && currentTab.sections.map((s, si) => {
-          if (s.depends_on && !evalCondition(s.depends_on, values)) return null;
-          const body = s.columns.length === 1 ? (
-            <div className="form-grid">
-              {s.columns[0].map(renderField)}
-            </div>
-          ) : (
-            <div className="form-grid" style={{ gridTemplateColumns: `repeat(${s.columns.length}, 1fr)` }}>
-              {s.columns.map((col, ci) => (
-                <div key={ci}>{col.map(renderField)}</div>
-              ))}
-            </div>
-          );
-          if (!s.label) return <div key={si}>{body}</div>;
-          return s.collapsible ? (
-            <details key={si} style={{ marginBottom: 12 }}>
-              <summary style={{ cursor: "pointer", fontWeight: 600, marginBottom: 8 }}>{s.label}</summary>
-              {body}
-            </details>
-          ) : (
-            <div key={si} style={{ marginBottom: 12 }}>
-              <h3 style={{ margin: "0 0 8px" }}>{s.label}</h3>
-              {body}
-            </div>
-          );
-        })}
+        <div style={{ padding: "4px 16px 12px" }}>
+          {currentTab && currentTab.sections.map((s, si) => renderSection(s, currentTab.label, si))}
+        </div>
       </div>
+
+      {/* Activity — Desk's timeline of what happened to this record. */}
       {!isNew && history.length > 0 && (
-        <div className="card">
-          <h2>Record history</h2>
-          <table>
-            <thead><tr><th>When</th><th>Action</th><th>By</th><th>Changes</th></tr></thead>
-            <tbody>
+        <div className="desk-section open">
+          <button type="button" className="desk-section-head" aria-expanded="true" style={{ cursor: "default" }}>
+            <span className="s-label">Activity</span>
+            <span className="s-hint">{history.length} events · from app_audit</span>
+          </button>
+          <div className="desk-section-body">
+            <div className="timeline">
               {history.map((h, i) => (
-                <tr key={i}>
-                  <td className="small">{String(h.created_at).slice(0, 19).replace("T", " ")}</td>
-                  <td>{h.action}</td>
-                  <td>{h.actor}</td>
-                  <td className="mono small">{JSON.stringify(h.changes)}</td>
-                </tr>
+                <div key={i} className="tl-item">
+                  <div className="tl-what">
+                    {h.action}
+                    <span className="tl-actor">by {h.actor}</span>
+                    <span className="tl-when">{String(h.created_at).slice(0, 19).replace("T", " ")}</span>
+                  </div>
+                  {h.changes && Object.keys(h.changes as Record<string, unknown>).length > 0 && (
+                    <div className="tl-detail mono">{JSON.stringify(h.changes)}</div>
+                  )}
+                </div>
               ))}
-            </tbody>
-          </table>
+            </div>
+          </div>
         </div>
       )}
+
+      {/* Behavior — the Desk metadata behind this form, visible as panels. */}
       {(meta.scripts?.length > 0 || (meta.doc_events?.length ?? 0) > 0) && (
-        <div className="card">
-          <h2>Behavior <span className="muted small">— from the Desk metadata, not hardcoded</span></h2>
-          {meta.scripts && meta.scripts.length > 0 && (
-            <>
-              <h3>Client scripts ({meta.scripts.length})</h3>
-              <p className="muted small">Field triggers and form events parsed from the .js files. Shown here so the behavior is visible; the triggers themselves are not executed client-side.</p>
-              <table>
-                <thead><tr><th>Trigger</th><th>Event</th><th>Type</th><th>Source</th></tr></thead>
-                <tbody>
-                  {meta.scripts.slice(0, 30).map((s, i) => (
-                    <tr key={i}>
-                      <td>{s.trigger_field ?? "—"}</td>
-                      <td>{s.trigger_event}</td>
-                      <td>{s.trigger_type}</td>
-                      <td className="small muted">{s.source_file}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {meta.scripts.length > 30 && <p className="muted small">…and {meta.scripts.length - 30} more.</p>}
-            </>
-          )}
-          {meta.doc_events && meta.doc_events.length > 0 && (
-            <>
-              <h3>Server hooks ({meta.doc_events.length})</h3>
-              <table>
-                <thead><tr><th>Event</th><th>Handler</th><th>App</th></tr></thead>
-                <tbody>
-                  {meta.doc_events.map((e, i) => (
-                    <tr key={i}>
-                      <td>{e.event}</td>
-                      <td className="mono small">{e.handler}</td>
-                      <td>{e.app}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </>
-          )}
+        <div className="desk-section open">
+          <button type="button" className="desk-section-head" aria-expanded="true" style={{ cursor: "default" }}>
+            <span className="s-label">Desk behavior</span>
+            <span className="s-hint">
+              {meta.scripts.length} client scripts · {meta.doc_events?.length ?? 0} server hooks · from the Desk metadata, not hardcoded
+              <ChevronRight size={12} aria-hidden style={{ marginLeft: 6, verticalAlign: "-2px" }} />
+            </span>
+          </button>
+          <div className="desk-section-body">
+            {meta.scripts && meta.scripts.length > 0 && (
+              <>
+                <div className="muted small" style={{ marginBottom: 6 }}>
+                  Field triggers and form events parsed from the .js files ({doctype}.js, {doctype.toLowerCase().replace(/[^a-z0-9]+/g, "_")}_list.js) — the triggers are listed, not executed client-side.
+                </div>
+                <table>
+                  <thead><tr><th>Trigger</th><th>Event</th><th>Type</th><th>Source</th></tr></thead>
+                  <tbody>
+                    {meta.scripts.slice(0, 30).map((s, i) => (
+                      <tr key={i}>
+                        <td>{s.trigger_field ?? "—"}</td>
+                        <td>{s.trigger_event}</td>
+                        <td>{s.trigger_type}</td>
+                        <td className="small muted">{s.source_file}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {meta.scripts.length > 30 && <p className="muted small">…and {meta.scripts.length - 30} more.</p>}
+              </>
+            )}
+            {meta.doc_events && meta.doc_events.length > 0 && (
+              <>
+                <h3 style={{ marginTop: 14 }}>Server hooks (hooks.py doc_events)</h3>
+                <table>
+                  <thead><tr><th>Event</th><th>Handler</th><th>App</th></tr></thead>
+                  <tbody>
+                    {meta.doc_events.map((e, i) => (
+                      <tr key={i}>
+                        <td>{e.event}</td>
+                        <td className="mono small">{e.handler}</td>
+                        <td>{e.app}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
+          </div>
         </div>
       )}
     </div>

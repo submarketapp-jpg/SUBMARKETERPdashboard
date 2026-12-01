@@ -1,11 +1,15 @@
-// components/DocList.tsx — the generic list view for any DocType.
-// Columns come from /api/meta (in_list_view fields); rows from /api/doc.
-// Money shows as dollars (stored as integer cents); search, docstatus
-// filter, sort and pagination are server-side. The view switcher is the
-// Desk view set, driven by the DocType's own metadata: Kanban groups by a
-// Select status field, Calendar buckets by a Date field, Tree indents by
-// the parent link — a view is only offered when the DocType has what the
-// view needs, and the reason is shown when it does not.
+// components/DocList.tsx — the generic list view for any DocType, rendered
+// the way Frappe Desk renders it: a toolbar (search, status filter, count,
+// the view switcher as a segmented control, "+ New" on the right), then the
+// list as two-line rows — the subject line (title link + status chip) over
+// a muted meta line that carries every in_list_view column. Columns come
+// from /api/meta (in_list_view fields); rows from /api/doc. Money shows as
+// dollars (stored as integer cents); search, docstatus filter and pagination
+// are server-side. The view switcher is the Desk view set, driven by the
+// DocType's own metadata: Kanban groups by a Select status field, Calendar
+// buckets by a Date field, Tree indents by the parent link — a view is only
+// offered when the DocType has what the view needs, and the reason is
+// shown when it does not.
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -102,7 +106,7 @@ export default function DocList({ doctype, onNew }: { doctype: string; onNew: ()
     if (dv === "kanban") setView("kanban");
     else if (dv === "calendar" || dv === "gantt") setView("calendar");
     else if (dv === "tree") setView("tree");
-  }, [meta?.default_view]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [meta?.default_view]);
 
   const cols = (meta?.fields ?? []).filter((f) => meta?.list_view.includes(f.fieldname)).slice(0, 6);
 
@@ -132,18 +136,37 @@ export default function DocList({ doctype, onNew }: { doctype: string; onNew: ()
 
   if (error) return <div className="alert error">{error}</div>;
 
-  const renderRowCells = (r: Record<string, unknown>) => (
-    <>
-      <td><Link href={`/doc/${encodeURIComponent(doctype)}/${encodeURIComponent(String(r.name))}`}>{String(r.name)}</Link></td>
-      {cols.map((c) => (
-        <td key={c.fieldname}>{displayValue(c.fieldtype, r[c.fieldname])}</td>
-      ))}
-      {meta?.is_submittable && (
-        <td><span className={`badge ${docStatusBadge(Number(r.docstatus)).cls}`}>{docStatusBadge(Number(r.docstatus)).label}</span></td>
-      )}
-      <td className="muted small">{String(r.modified ?? "").slice(0, 10)}</td>
-    </>
-  );
+  // The Desk row: subject (title link) over a meta line that carries every
+  // list column — nothing is dropped from the old table, it moves into the
+  // two-line row.
+  const renderRow = (r: Record<string, unknown>) => {
+    const st = meta?.is_submittable ? docStatusBadge(Number(r.docstatus)) : null;
+    return (
+      <div className="desk-row" key={String(r.name)}>
+        <div className="row-main">
+          <div className="subject">
+            <Link href={`/doc/${encodeURIComponent(doctype)}/${encodeURIComponent(String(r.name))}`}>{String(r.name)}</Link>
+            {st && <span className={`badge ${st.cls}`}>{st.label}</span>}
+          </div>
+          {cols.length > 0 && (
+            <div className="metas">
+              {cols.map((c, i) => (
+                <span key={c.fieldname} style={{ display: "inline-flex", alignItems: "baseline" }}>
+                  {i > 0 && <span className="sep" aria-hidden>·</span>}
+                  <span className="m" title={`${c.label}: ${displayValue(c.fieldtype, r[c.fieldname])}`}>
+                    {displayValue(c.fieldtype, r[c.fieldname])}
+                  </span>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="row-side">
+          <span className="row-mod" title="Modified">{String(r.modified ?? "").slice(0, 10)}</span>
+        </div>
+      </div>
+    );
+  };
 
   // Kanban grouping (from the loaded page; the header says how many).
   // Columns: the static options for a Select status, or the distinct
@@ -203,13 +226,16 @@ export default function DocList({ doctype, onNew }: { doctype: string; onNew: ()
 
   return (
     <div>
+      {/* The Desk list toolbar: search / filters left, view switcher and
+          "+ New" right. */}
       <div className="toolbar">
         <input
           type="search"
-          placeholder="Search…"
+          placeholder={`Search ${doctype}…`}
           value={q}
           onChange={(e) => { setQ(e.target.value); setOffset(0); }}
           aria-label="Search"
+          style={{ maxWidth: 280 }}
         />
         {meta?.is_submittable && (
           <select value={status} onChange={(e) => { setStatus(e.target.value); setOffset(0); }} aria-label="Status">
@@ -221,35 +247,34 @@ export default function DocList({ doctype, onNew }: { doctype: string; onNew: ()
         )}
         <span className="muted small">{total} records</span>
         <span style={{ flex: 1 }} />
+        <div className="segment" role="tablist" aria-label="View">
+          {available.map((a) => (
+            <button
+              key={a.view}
+              role="tab"
+              aria-selected={view === a.view}
+              className={view === a.view ? "active" : ""}
+              disabled={!a.ok}
+              title={a.ok ? `Switch to ${VIEW_LABELS[a.view]} view` : a.reason}
+              onClick={() => setView(a.view)}
+            >
+              {VIEW_LABELS[a.view]}
+            </button>
+          ))}
+        </div>
         {!meta?.is_virtual && (
           <button className="btn primary" onClick={onNew}>+ New {doctype}</button>
         )}
       </div>
       {filterEntries.length > 0 && (
-        <div className="toolbar" style={{ marginTop: 8 }}>
+        <div className="toolbar" style={{ marginTop: -8 }}>
           <span className="muted small">Filtered by:</span>
           {filterEntries.map(([k, v]) => (
             <span key={k} className="badge">{k} = {v}</span>
           ))}
-          <button className="btn" onClick={clearFilters}>Clear filters</button>
+          <button className="btn ghost" onClick={clearFilters}>Clear filters</button>
         </div>
       )}
-      <div className="toolbar" role="tablist" style={{ marginTop: 8 }}>
-        {available.map((a) => (
-          <button
-            key={a.view}
-            role="tab"
-            aria-selected={view === a.view}
-            className={`btn${view === a.view ? " primary" : ""}`}
-            disabled={!a.ok}
-            title={a.ok ? "" : a.reason}
-            onClick={() => setView(a.view)}
-          >
-            {VIEW_LABELS[a.view]}
-          </button>
-        ))}
-        {meta?.default_view && <span className="muted small">Default view in Desk: {meta.default_view}</span>}
-      </div>
       {meta?.is_virtual && (
         <div className="alert info">
           <span className="badge virtual">Virtual</span> {doctype} is a virtual DocType: its rows are computed
@@ -259,24 +284,21 @@ export default function DocList({ doctype, onNew }: { doctype: string; onNew: ()
       )}
       {loading && <p className="muted">Loading…</p>}
       {!loading && !meta?.is_virtual && rows.length === 0 && (
-        <p className="muted">No {doctype} records yet.</p>
+        <div className="desk-list">
+          <div style={{ padding: "28px 16px", textAlign: "center" }}>
+            <p className="muted" style={{ margin: 0 }}>No {doctype} records yet.</p>
+            {!meta?.is_virtual && (
+              <button className="btn primary" style={{ marginTop: 10 }} onClick={onNew}>+ New {doctype}</button>
+            )}
+          </div>
+        </div>
       )}
       {!loading && view === "list" && rows.length > 0 && (
         <>
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                {cols.map((c) => <th key={c.fieldname}>{c.label}</th>)}
-                {meta?.is_submittable && <th>Status</th>}
-                <th>Modified</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => <tr key={String(r.name)}>{renderRowCells(r)}</tr>)}
-            </tbody>
-          </table>
-          <div className="toolbar" style={{ marginTop: 12 }}>
+          <div className="desk-list">
+            {rows.map(renderRow)}
+          </div>
+          <div className="toolbar" style={{ marginTop: 10 }}>
             <button className="btn" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - limit))}>← Previous</button>
             <span className="muted small">Showing {offset + 1}–{Math.min(offset + limit, total)} of {total}</span>
             <button className="btn" disabled={offset + limit >= total} onClick={() => setOffset(offset + limit)}>Next →</button>
@@ -286,19 +308,26 @@ export default function DocList({ doctype, onNew }: { doctype: string; onNew: ()
       {!loading && view === "kanban" && kanbanField && (
         <div>
           <p className="muted small">Grouped by {kanbanField.label} · showing {rows.length} of {total} records on this page.</p>
-          <div style={{ display: "flex", gap: 12, overflowX: "auto", alignItems: "flex-start" }}>
+          <div className="kb-board">
             {[...kanbanGroups.entries()].map(([opt, list]) => (
-              <div key={opt || "(empty)"} style={{ minWidth: 220, flex: 1, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 8, padding: 10 }}>
-                <div style={{ fontWeight: 600, marginBottom: 8 }}>{opt || "(no status)"} · {list.length}</div>
-                {list.map((r) => (
-                  <div key={String(r.name)} style={{ background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 6, padding: 8, marginBottom: 8 }}>
-                    <Link href={`/doc/${encodeURIComponent(doctype)}/${encodeURIComponent(String(r.name))}`}>{String(r.name)}</Link>
-                    {cols.slice(0, 2).map((c) => (
-                      <div key={c.fieldname} className="muted small">{c.label}: {displayValue(c.fieldtype, r[c.fieldname])}</div>
-                    ))}
-                  </div>
-                ))}
-                {list.length === 0 && <p className="muted small">Empty</p>}
+              <div key={opt || "(empty)"} className="kb-col">
+                <div className="kb-head">
+                  <span>{opt || "(no status)"}</span>
+                  <span className="n">{list.length}</span>
+                </div>
+                <div className="kb-body">
+                  {list.map((r) => (
+                    <div key={String(r.name)} className="kb-card">
+                      <div className="kb-title">
+                        <Link href={`/doc/${encodeURIComponent(doctype)}/${encodeURIComponent(String(r.name))}`}>{String(r.name)}</Link>
+                      </div>
+                      {cols.slice(0, 2).map((c) => (
+                        <div key={c.fieldname} className="kb-meta">{c.label}: {displayValue(c.fieldtype, r[c.fieldname])}</div>
+                      ))}
+                    </div>
+                  ))}
+                  {list.length === 0 && <p className="muted small" style={{ margin: 0 }}>Empty</p>}
+                </div>
               </div>
             ))}
           </div>
@@ -312,7 +341,7 @@ export default function DocList({ doctype, onNew }: { doctype: string; onNew: ()
             <strong>{month.toLocaleString("en-US", { month: "long", year: "numeric" })}</strong>
             <button className="btn" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>Next month →</button>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4 }}>
+          <div className="cal-grid">
             {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
               <div key={d} className="muted small" style={{ fontWeight: 600, textAlign: "center" }}>{d}</div>
             ))}
@@ -321,10 +350,10 @@ export default function DocList({ doctype, onNew }: { doctype: string; onNew: ()
               const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
               const items = calByDay.get(key) ?? [];
               return (
-                <div key={i} style={{ border: "1px solid var(--border)", borderRadius: 6, minHeight: 64, padding: 4 }}>
-                  <div className="small" style={{ fontWeight: 600 }}>{d.getDate()}</div>
+                <div key={i} className="cal-cell">
+                  <div className="d">{d.getDate()}</div>
                   {items.slice(0, 3).map((r) => (
-                    <div key={String(r.name)} className="small" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    <div key={String(r.name)} className="ev">
                       <Link href={`/doc/${encodeURIComponent(doctype)}/${encodeURIComponent(String(r.name))}`}>{String(r.name)}</Link>
                     </div>
                   ))}
@@ -338,34 +367,39 @@ export default function DocList({ doctype, onNew }: { doctype: string; onNew: ()
       {!loading && view === "tree" && parentField && (
         <div>
           <p className="muted small">Tree by {parentField.label} · showing {rows.length} of {total} records on this page.</p>
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                {cols.map((c) => <th key={c.fieldname}>{c.label}</th>)}
-                <th>Modified</th>
-              </tr>
-            </thead>
-            <tbody>
-              {treeRows.map(({ row: r, depth }) => (
-                <tr key={String(r.name)}>
-                  <td style={{ paddingLeft: 8 + depth * 20 }}>
-                    {"— ".repeat(depth)}
+          <div className="desk-list">
+            {treeRows.map(({ row: r, depth }) => (
+              <div className="desk-row" key={String(r.name)}>
+                <div className="row-main">
+                  <div className="subject" style={{ paddingLeft: depth * 18 }}>
+                    {depth > 0 && (
+                      <span style={{ color: "var(--border-2)", flex: "none", marginLeft: -12 }} aria-hidden>↳</span>
+                    )}
                     <Link href={`/doc/${encodeURIComponent(doctype)}/${encodeURIComponent(String(r.name))}`}>{String(r.name)}</Link>
-                  </td>
-                  {cols.map((c) => (
-                    <td key={c.fieldname}>{displayValue(c.fieldtype, r[c.fieldname])}</td>
-                  ))}
-                  <td className="muted small">{String(r.modified ?? "").slice(0, 10)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  </div>
+                  {cols.length > 0 && (
+                    <div className="metas" style={{ paddingLeft: depth * 18 }}>
+                      {cols.map((c, i) => (
+                        <span key={c.fieldname} style={{ display: "inline-flex" }}>
+                          {i > 0 && <span className="sep" aria-hidden>·</span>}
+                          <span className="m">{displayValue(c.fieldtype, r[c.fieldname])}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div className="row-side">
+                  <span className="row-mod">{String(r.modified ?? "").slice(0, 10)}</span>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
       {meta && !loading && (
         <p className="muted small">
           {available.filter((a) => !a.ok && a.view !== "list").map((a) => `${VIEW_LABELS[a.view]} unavailable: ${a.reason}.`).join(" ")}
+          {meta.default_view ? `${available.some((a) => !a.ok && a.view !== "list") ? " " : ""}Default view in Desk: ${meta.default_view}.` : ""}
         </p>
       )}
     </div>
