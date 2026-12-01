@@ -227,12 +227,32 @@ html.rails-collapsed .side-rail { display: none; }
 .rail-collapse-btn.small { width: 24px; height: 24px; font-size: 12px; }
 .icon-rail .rail-collapse-btn { margin-top: auto; }
 .rails-expand {
-  position: fixed; left: 0; top: 50%; z-index: 60;
-  width: 22px; height: 48px; border: 1px solid var(--border); border-left: none;
+  position: fixed; left: 0; top: 50%; transform: translateY(-50%); z-index: 60;
+  width: 26px; height: 72px; border: 1px solid var(--border); border-left: none;
   border-radius: 0 var(--radius) var(--radius) 0;
-  background: var(--bg); color: var(--text-2); font-size: 14px;
+  background: var(--bg); color: var(--text-2);
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 2px 2px 8px rgba(25,25,25,0.10);
 }
-.rails-expand:hover { background: var(--neutral); }
+.rails-expand:hover { background: var(--neutral); color: var(--text); }
+.rails-expand svg { width: 16px; height: 16px; }
+
+/* TopBar marks: the org mark (Submarket) and the account avatar — icon, no letters. */
+.topbar .org .mark svg { width: 15px; height: 15px; }
+.topbar .mark.avatar {
+  width: 28px; height: 28px; border-radius: var(--radius);
+  background: var(--accent); color: #fff;
+  display: flex; align-items: center; justify-content: center;
+}
+.topbar .mark.avatar svg { width: 15px; height: 15px; }
+.topbar .icon-btn svg { width: 15px; height: 15px; }
+
+/* Sidebar toggle: both icons always in the DOM (hydration-identical markup);
+   the html.rail-* classes pick the one to show. */
+.topbar .rail-toggle .icon-when-open { display: flex; }
+.topbar .rail-toggle .icon-when-closed { display: none; }
+html.rail-collapsed .topbar .rail-toggle .icon-when-open { display: none; }
+html.rail-collapsed .topbar .rail-toggle .icon-when-closed { display: flex; }
 
 /* Side-rail header + filter (his shell: title row + Filter… box). */
 .rail-header {

@@ -1,20 +1,62 @@
 // components/Sidebar.tsx — the double sidebar, client-side so it can mark
 // the active section/leaf from the URL.
 // Icon rail: Dashboard + Sunny's 13 sidebar sections + Frappe catalog +
-// Schema Studio. Side rail: the active section's tree (his structure, 1:1),
-// with collapsible groups and a filter box. Both rails collapse: the
-// side-rail header button hides the side rail, the icon-rail button hides
-// both — the choice persists in localStorage. The rails never hide on phone;
-// the CSS stacks them into the flow below 900px, and the collapse buttons
-// still work there.
+// Schema Studio — every button carries a real icon describing the system
+// (lucide), not a letter code. Side rail: the active section's tree (his
+// structure, 1:1), with collapsible groups and a filter box. Both rails
+// collapse: the side-rail header button hides the side rail, the icon-rail
+// button hides both — the choice persists in localStorage (lib/rails.ts,
+// shared with the TopBar toggle). The rails never hide on phone; the CSS
+// stacks them into the flow below 900px, and the collapse buttons still
+// work there.
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
+import {
+  LayoutDashboard,
+  Library,
+  Database,
+  MessageSquare,
+  TrendingUp,
+  Home,
+  HandCoins,
+  Banknote,
+  Building2,
+  Contact,
+  Wallet,
+  UsersRound,
+  GraduationCap,
+  Briefcase,
+  ChartColumn,
+  Settings,
+  Boxes,
+  ChevronsLeft,
+  ChevronsRight,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { NAV_SECTIONS, type NavNode } from "@/lib/nav";
+import { useRails, useRailsClasses } from "@/lib/rails";
 
-type RailState = "open" | "side-collapsed" | "all-collapsed";
+// One icon per Sunny section — the icon describes the section, the label
+// underneath stays his exact naming. Boxes is the fallback for anything
+// unmapped (a new section appearing in the generated nav).
+const SECTION_ICONS: Record<string, LucideIcon> = {
+  Messages: MessageSquare,
+  Invest: TrendingUp,
+  Sell: Home,
+  Funding: HandCoins,
+  Lending: Banknote,
+  Manage: Building2,
+  "Customer Management": Contact,
+  Financial: Wallet,
+  Team: UsersRound,
+  Learn: GraduationCap,
+  HR: Briefcase,
+  Reports: ChartColumn,
+  "COMPANY Settings": Settings,
+};
 
 function leafPath(href: string): string {
   return href.split("?")[0];
@@ -85,25 +127,10 @@ export default function Sidebar() {
 
   const [filter, setFilter] = useState("");
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  const [rails, setRails] = useState<RailState>("open");
-
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem("submarket-rails") as RailState | null;
-      if (saved === "side-collapsed" || saved === "all-collapsed") setRails(saved);
-    } catch {
-      // storage unavailable — rails stay open
-    }
-  }, []);
-  useEffect(() => {
-    document.documentElement.classList.toggle("rail-collapsed", rails !== "open");
-    document.documentElement.classList.toggle("rails-collapsed", rails === "all-collapsed");
-    try {
-      window.localStorage.setItem("submarket-rails", rails);
-    } catch {
-      // ignore
-    }
-  }, [rails]);
+  const [rails, setRails] = useRails();
+  // html.rail-collapsed / html.rails-collapsed do the hiding (globals.css);
+  // applied post-hydration by the store's class-sync effect.
+  useRailsClasses();
 
   const tree = useMemo(
     () => (filter.trim() ? filterTree(section.children, filter.trim()) : section.children),
@@ -150,33 +177,42 @@ export default function Sidebar() {
     <>
       <nav className="icon-rail" aria-label="Sections">
         <Link href="/" title="Dashboard" style={{ textDecoration: "none" }}>
-          <button className={pathname === "/" && !sectionParam ? "active" : ""} title="Dashboard">SM</button>
+          <button className={pathname === "/" && !sectionParam ? "active" : ""} title="Dashboard" aria-label="Dashboard">
+            <LayoutDashboard size={18} aria-hidden />
+          </button>
         </Link>
-        {NAV_SECTIONS.map((s) => (
-          <Link
-            key={s.name}
-            href={`/?section=${encodeURIComponent(s.name)}&module=${encodeURIComponent(s.name)}`}
-            style={{ textDecoration: "none" }}
-          >
-            <button className={!isFrappe && !isStudio && activeSection === s.name ? "active" : ""} title={s.name}>
-              {s.icon}
-            </button>
-          </Link>
-        ))}
+        {NAV_SECTIONS.map((s) => {
+          const Icon = SECTION_ICONS[s.name] ?? Boxes;
+          return (
+            <Link
+              key={s.name}
+              href={`/?section=${encodeURIComponent(s.name)}&module=${encodeURIComponent(s.name)}`}
+              style={{ textDecoration: "none" }}
+            >
+              <button className={!isFrappe && !isStudio && activeSection === s.name ? "active" : ""} title={s.name} aria-label={s.name}>
+                <Icon size={18} aria-hidden />
+              </button>
+            </Link>
+          );
+        })}
         <Link href="/frappe" style={{ textDecoration: "none" }}>
-          <button className={isFrappe ? "active" : ""} title="Frappe source catalog">FR</button>
+          <button className={isFrappe ? "active" : ""} title="Frappe source catalog" aria-label="Frappe source catalog">
+            <Library size={18} aria-hidden />
+          </button>
         </Link>
         <Link href="/studio" style={{ textDecoration: "none" }}>
-          <button className={isStudio ? "active" : ""} title="Schema Studio">ST</button>
+          <button className={isStudio ? "active" : ""} title="Schema Studio" aria-label="Schema Studio">
+            <Database size={18} aria-hidden />
+          </button>
         </Link>
         <button
           type="button"
           className="rail-collapse-btn"
-          title={rails === "all-collapsed" ? "Show sidebars" : "Hide both sidebars"}
-          onClick={() => setRails((r) => (r === "all-collapsed" ? "open" : "all-collapsed"))}
-          aria-label="Collapse both sidebars"
+          title="Hide both sidebars"
+          onClick={() => setRails("all-collapsed")}
+          aria-label="Hide both sidebars"
         >
-          «
+          <ChevronsLeft size={16} aria-hidden />
         </button>
       </nav>
       <aside className="side-rail" aria-label="Navigation">
@@ -184,7 +220,9 @@ export default function Sidebar() {
           <>
             <div className="rail-header">
               <span className="rail-title">Frappe Source Catalog</span>
-              <button type="button" className="rail-collapse-btn small" title="Hide side rail" onClick={() => setRails("side-collapsed")} aria-label="Hide side rail">«</button>
+              <button type="button" className="rail-collapse-btn small" title="Hide side rail" onClick={() => setRails("side-collapsed")} aria-label="Hide side rail">
+                <ChevronsLeft size={14} aria-hidden />
+              </button>
             </div>
             <Link href="/frappe" className={pathname === "/frappe" ? "active" : ""}>DocTypes (1,322)</Link>
             <Link href="/frappe/workflows" className={pathname === "/frappe/workflows" ? "active" : ""}>Workflows</Link>
@@ -195,7 +233,9 @@ export default function Sidebar() {
           <>
             <div className="rail-header">
               <span className="rail-title">Schema Studio</span>
-              <button type="button" className="rail-collapse-btn small" title="Hide side rail" onClick={() => setRails("side-collapsed")} aria-label="Hide side rail">«</button>
+              <button type="button" className="rail-collapse-btn small" title="Hide side rail" onClick={() => setRails("side-collapsed")} aria-label="Hide side rail">
+                <ChevronsLeft size={14} aria-hidden />
+              </button>
             </div>
             <Link href="/studio" className={pathname === "/studio" ? "active" : ""}>Add a field</Link>
             <Link href="/frappe" className={pathname === "/frappe" ? "active" : ""}>Browse DocTypes</Link>
@@ -204,7 +244,9 @@ export default function Sidebar() {
           <>
             <div className="rail-header">
               <span className="rail-title">{section.name}</span>
-              <button type="button" className="rail-collapse-btn small" title="Hide side rail" onClick={() => setRails("side-collapsed")} aria-label="Hide side rail">«</button>
+              <button type="button" className="rail-collapse-btn small" title="Hide side rail" onClick={() => setRails("side-collapsed")} aria-label="Hide side rail">
+                <ChevronsLeft size={14} aria-hidden />
+              </button>
             </div>
             <div className="rail-filter">
               <div className="filter-wrap">
@@ -235,7 +277,7 @@ export default function Sidebar() {
           onClick={() => setRails("open")}
           aria-label="Show sidebars"
         >
-          »
+          <ChevronsRight size={18} aria-hidden />
         </button>
       )}
     </>

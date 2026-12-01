@@ -7,7 +7,9 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Bell, Landmark, PanelLeftClose, PanelLeftOpen, Settings, UserRound } from "lucide-react";
 import { api } from "@/lib/client";
+import { toggleRails } from "@/lib/rails";
 
 type Scope = "properties" | "deals" | "loans" | "doctypes";
 const SCOPES: { id: Scope; label: string; href: (q: string) => string }[] = [
@@ -130,8 +132,23 @@ export default function TopBar() {
 
   return (
     <header className="topbar">
+      {/* State-independent DOM: both icons are rendered and the html.rail-*
+          classes pick the visible one (globals.css), so the server-rendered
+          markup hydrates identically whatever localStorage holds. */}
+      <button
+        type="button"
+        className="icon-btn rail-toggle"
+        title="Toggle sidebars"
+        aria-label="Toggle sidebars"
+        onClick={toggleRails}
+      >
+        <span className="icon-when-open"><PanelLeftClose size={16} aria-hidden /></span>
+        <span className="icon-when-closed"><PanelLeftOpen size={16} aria-hidden /></span>
+      </button>
       <div className="org">
-        <span className="mark">SU</span>
+        <span className="mark" title="Submarket — real-estate operations workspace">
+          <Landmark size={15} aria-hidden />
+        </span>
         <span>Submarket</span>
         <span className="muted small">Operations Workspace</span>
       </div>
@@ -218,9 +235,9 @@ export default function TopBar() {
       </div>
       <Link href="/jobs" className="btn">Jobs</Link>
       <Link href="/portal/profile" className="btn">My Account</Link>
-      <Link href="/doc/Communication" className="icon-btn" title="Notifications" aria-label="Notifications">🔔</Link>
-      <Link href="/doc/System Settings" className="icon-btn" title="Settings" aria-label="Settings">⚙️</Link>
-      <span className="mark" style={{ width: 28, height: 28, borderRadius: 8, background: "var(--accent)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center" }}>M</span>
+      <Link href="/doc/Communication" className="icon-btn" title="Notifications" aria-label="Notifications"><Bell size={15} aria-hidden /></Link>
+      <Link href="/doc/System Settings" className="icon-btn" title="Settings" aria-label="Settings"><Settings size={15} aria-hidden /></Link>
+      <span className="mark avatar" title="My Account"><UserRound size={15} aria-hidden /></span>
     </header>
   );
 }
