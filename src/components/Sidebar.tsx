@@ -141,6 +141,7 @@ const GROUP_ICONS: Record<string, LucideIcon> = {
   "Real Estate": Building2,
   "Home Sale": Home,
   Market: Store,
+  Buy: ShoppingBag,
   "My Funding": HandCoins,
   "Funding Loans": Landmark,
   "Collections & Dunning": Receipt,
@@ -176,6 +177,9 @@ const GROUP_ICONS: Record<string, LucideIcon> = {
   "Loan Origination": FilePen,
   HR: Briefcase,
   // depth-1 groups
+  "Find Deals": Target,
+  "Map & Analytics": Map,
+  Results: ListChecks,
   "Property Details": Home,
   "Property Intelligence": Sparkles,
   "Deal alerts": Bell,
@@ -193,6 +197,7 @@ const GROUP_ICONS: Record<string, LucideIcon> = {
   Tools: Wrench,
   Construction: Construction,
   "Leads & Lists": ListTodo,
+  "List Pipeline": ListTodo,
   Tasks: ListChecks,
   Tickets: Ticket,
   "Public Views": Eye,
@@ -233,6 +238,9 @@ const GROUP_ICONS: Record<string, LucideIcon> = {
   Asset: Armchair,
   Masters: Folder,
   Leave: CalendarDays,
+  // depth-2 groups
+  "Loan Type": Landmark,
+  Inputs: SlidersHorizontal,
 };
 
 // Fallback pool — deterministic per label, so unmapped groups still get a
@@ -348,20 +356,25 @@ export default function Sidebar() {
   );
 
   function renderNodes(nodes: NavNode[], trail: string[], depth: number): React.ReactNode {
-    const items = nodes.map((n) => {
+    const items = nodes.map((n, i) => {
       const path = [...trail, n.label].join(" / ");
       if (n.children) {
         const onActivePath = active.has(path);
-        const isCollapsed =
-          collapsed[path] ?? (filter.trim() ? false : depth >= 2 && !onActivePath);
+        // Every group paints OPEN by default — the ACML tree never hides
+        // anything behind a collapsed parent. A group only collapses when a
+        // person collapses it.
+        const isCollapsed = collapsed[path] ?? false;
+        const hasKids = n.children.length > 0;
         const Icon = groupIcon(n.label);
+        // An empty group (Buy, Tools — empty in the ACML) paints as a plain
+        // row with its own icon chip: no chevron, nothing to expand.
         return (
-          <div key={path} className={`nav-group${isCollapsed ? "" : " open"}`}>
+          <div key={`g${i}-${path}`} className={`nav-group${isCollapsed ? "" : " open"}`}>
             <button
               type="button"
-              className={`nav-group-head${onActivePath ? " on-trail" : ""}`}
-              onClick={() => setCollapsed((c) => ({ ...c, [path]: !isCollapsed }))}
-              aria-expanded={!isCollapsed}
+              className={`nav-group-head${onActivePath ? " on-trail" : ""}${hasKids ? "" : " no-kids"}`}
+              onClick={() => hasKids && setCollapsed((c) => ({ ...c, [path]: !isCollapsed }))}
+              aria-expanded={hasKids ? !isCollapsed : undefined}
             >
               <span
                 className="nav-chip"
@@ -371,24 +384,32 @@ export default function Sidebar() {
                 <Icon size={13} aria-hidden />
               </span>
               <span className="name">{n.label}</span>
-              <span className="nav-caret" aria-hidden>
-                <ChevronDown size={14} aria-hidden />
-              </span>
+              {typeof n.count === "number" && (
+                <span className="nav-count" aria-label={`${n.count} items`}>{n.count}</span>
+              )}
+              {hasKids && (
+                <span className="nav-caret" aria-hidden>
+                  <ChevronDown size={14} aria-hidden />
+                </span>
+              )}
             </button>
-            {!isCollapsed && <div className="nav-group-kids">{renderNodes(n.children, [...trail, n.label], depth + 1)}</div>}
+            {!isCollapsed && hasKids && <div className="nav-group-kids">{renderNodes(n.children, [...trail, n.label], depth + 1)}</div>}
           </div>
         );
       }
       const href = n.href ?? "#";
       return (
         <Link
-          key={path}
+          key={`l${i}-${path}`}
           href={href}
           className={path === activeLeafPath ? "active" : ""}
           title={n.label}
         >
           <CircleDot size={13} className="leaf-ic" aria-hidden />
           <span>{n.label}</span>
+          {typeof n.count === "number" && (
+            <span className="nav-count" aria-label={`${n.count} items`}>{n.count}</span>
+          )}
         </Link>
       );
     });
