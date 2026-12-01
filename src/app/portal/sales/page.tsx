@@ -26,12 +26,20 @@ export default function PortalSalesPage() {
 
   const load = async () => {
     try {
-      setData(await api<Sales>("/api/portal/sales"));
+      const s = await api<Sales>("/api/portal/sales");
+      setData(s);
       const a = await api<{ accounts: { name: string; account_name: string }[] }>("/api/portal/accounts");
       setAccounts(a.accounts);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    api<Sales>("/api/portal/sales")
+      .then(setData)
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    api<{ accounts: { name: string; account_name: string }[] }>("/api/portal/accounts")
+      .then((a) => setAccounts(a.accounts))
+      .catch(() => undefined);
+  }, []);
 
   const convert = async (quotation: string) => {
     setError(""); setNotice("");

@@ -1,14 +1,15 @@
-// components/Sidebar.tsx — the double sidebar, client-side so it can mark
-// the active section/leaf from the URL. Styling follows Sunny's
-// Submarket_Investor_Portal.html exactly: both rails are WHITE; the icon
-// rail carries stone-gray icons with the dark active square; the side rail
-// is the structured column (header / filter / nav / footer) whose section
-// headers and nav entries carry the one blue in the app (#495E79). Every
-// leaf gets a dot bullet; group heads get a rotating chevron. Both rails
-// collapse: the side-rail header button hides the side rail, the icon-rail
-// button hides both — persisted in localStorage (lib/rails.ts, shared with
-// the TopBar toggle). The rails never hide on phone; the CSS stacks them
-// into the flow below 900px, and the collapse buttons still work there.
+// components/Sidebar.tsx — the double sidebar (icon rail + side rail),
+// client-side so it can mark the active section/leaf from the URL. It
+// follows the production ERP: the icon rail is always visible; the side
+// rail paints ALWAYS COLLAPSED and opens only on a person's click of the
+// one toggle in the header nav (TopBar, left-hand corner) — there is no
+// other collapse control anywhere in the rails. Inside the side rail,
+// every root section sits in its own block with a hairline divider
+// between blocks; every parent (group head) carries its own circular
+// icon chip and rotating chevron; every leaf carries the same
+// circled-dot glyph; the active leaf's whole trail highlights — accent
+// chip + bold name on each parent, accent pill on the leaf — so rail,
+// parents and leaf always light up consistently.
 "use client";
 
 import Link from "next/link";
@@ -32,18 +33,89 @@ import {
   ChartColumn,
   Settings,
   Boxes,
-  ChevronsLeft,
-  ChevronsRight,
   ChevronDown,
   Search,
+  CircleDot,
+  // parent-chip icons (curated per group label)
+  Store,
+  Receipt,
+  ReceiptText,
+  Landmark,
+  CalendarClock,
+  Calculator,
+  HardHat,
+  Users,
+  LifeBuoy,
+  ShoppingCart,
+  ShoppingBag,
+  BookOpen,
+  Armchair,
+  Clock,
+  CalendarDays,
+  Gauge,
+  Hourglass,
+  UserRoundPlus,
+  Percent,
+  Package,
+  ClipboardList,
+  Layers,
+  Wrench,
+  Network,
+  Construction,
+  FilePen,
+  Sparkles,
+  Bell,
+  ClipboardCheck,
+  Handshake,
+  CircleDollarSign,
+  DoorOpen,
+  PieChart,
+  ListTodo,
+  ListChecks,
+  Ticket,
+  Eye,
+  Barcode,
+  QrCode,
+  PiggyBank,
+  Hammer,
+  CalendarCheck,
+  CalendarRange,
+  Timer,
+  AlarmClock,
+  CalendarPlus,
+  Sun,
+  Plane,
+  ScrollText,
+  LayoutTemplate,
+  Scale,
+  Award,
+  Gift,
+  SlidersHorizontal,
+  KeyRound,
+  Printer,
+  Mail,
+  Plug,
+  Server,
+  Folder,
+  LayoutGrid,
+  Star,
+  Zap,
+  Globe,
+  Compass,
+  Target,
+  Shield,
+  Bookmark,
+  Tag,
+  Flag,
+  Activity,
+  Map,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { NAV_SECTIONS, type NavNode } from "@/lib/nav";
-import { useRails, useRailsClasses } from "@/lib/rails";
+import { useRailsClasses } from "@/lib/rails";
 
-// One icon per Sunny section — the icon describes the section, the label
-// underneath stays his exact naming. Boxes is the fallback for anything
-// unmapped (a new section appearing in the generated nav).
+// One icon per section (the icon rail) — the icon describes the section,
+// the label underneath stays Sunny's exact naming. Boxes is the fallback.
 const SECTION_ICONS: Record<string, LucideIcon> = {
   Messages: MessageSquare,
   Invest: TrendingUp,
@@ -59,6 +131,143 @@ const SECTION_ICONS: Record<string, LucideIcon> = {
   Reports: ChartColumn,
   "COMPANY Settings": Settings,
 };
+
+// Every parent in the tree carries its own icon chip, like the production
+// ERP's flyout (CRM Overview, Contacts, …). Known groups get a curated,
+// semantic icon; any other group deterministically hashes to a pool icon,
+// so a label always renders the same icon wherever it appears.
+const GROUP_ICONS: Record<string, LucideIcon> = {
+  // depth-0 groups
+  "Real Estate": Building2,
+  "Home Sale": Home,
+  Market: Store,
+  "My Funding": HandCoins,
+  "Funding Loans": Landmark,
+  "Collections & Dunning": Receipt,
+  "Repayments & Restructuring": CalendarClock,
+  "Accounting & Processing": Calculator,
+  "Property Management": Building2,
+  "Construction Project Management": HardHat,
+  CRM: Users,
+  Support: LifeBuoy,
+  Selling: ShoppingCart,
+  Buying: ShoppingBag,
+  Stock: Boxes,
+  Accounting: BookOpen,
+  Assets: Armchair,
+  "Shift & Attendance": Clock,
+  Leaves: CalendarDays,
+  Expenses: ReceiptText,
+  Payroll: Banknote,
+  Performance: Gauge,
+  Tenure: Hourglass,
+  Recruitment: UserRoundPlus,
+  "Tax & Benefits": Percent,
+  "Loan Reports": ChartColumn,
+  "Accounting Reports": BookOpen,
+  "Sales Reports": TrendingUp,
+  "Buying Reports": Package,
+  "Construction Project Reports": ClipboardList,
+  "Stock Reports": Layers,
+  "Asset Reports": Wrench,
+  "HR Reports": Users,
+  Company: Network,
+  "Construction Project": Construction,
+  "Loan Origination": FilePen,
+  HR: Briefcase,
+  // depth-1 groups
+  "Property Details": Home,
+  "Property Intelligence": Sparkles,
+  "Deal alerts": Bell,
+  Modeling: Calculator,
+  Playbooks: BookOpen,
+  "Condition Assessments": ClipboardCheck,
+  "Deal Management": Handshake,
+  "Financial Calculator": Calculator,
+  Loans: CircleDollarSign,
+  Renters: DoorOpen,
+  Finances: Wallet,
+  "Portfolio & Assets": PieChart,
+  "Construction Reports": ClipboardList,
+  Subcontracting: Users,
+  Tools: Wrench,
+  Construction: Construction,
+  "Leads & Lists": ListTodo,
+  Tasks: ListChecks,
+  Tickets: Ticket,
+  "Public Views": Eye,
+  Items: Package,
+  POS: Barcode,
+  "Serial & Batch": QrCode,
+  Banking: PiggyBank,
+  Taxes: Percent,
+  Budgeting: Wallet,
+  "Value Changes": TrendingUp,
+  Maintenance: Hammer,
+  Attendance: CalendarCheck,
+  "Shift Assignments": CalendarRange,
+  Shift: Clock,
+  Timesheets: Timer,
+  Overtime: AlarmClock,
+  "Leave Allocations": CalendarPlus,
+  Holidays: Sun,
+  "Expenses & Advances": ReceiptText,
+  Travel: Plane,
+  "Accounting Entries": ScrollText,
+  Templates: LayoutTemplate,
+  Grievance: Scale,
+  Training: GraduationCap,
+  Planning: CalendarDays,
+  "Income Tax": Percent,
+  "Flexible Benefits": Gift,
+  Gratuity: Award,
+  "Tax & Exemption Settings": SlidersHorizontal,
+  Organization: Network,
+  Access: KeyRound,
+  Printing: Printer,
+  Email: Mail,
+  Data: Database,
+  Integrations: Plug,
+  System: Server,
+  Sales: ShoppingCart,
+  Asset: Armchair,
+  Masters: Folder,
+  Leave: CalendarDays,
+};
+
+// Fallback pool — deterministic per label, so unmapped groups still get a
+// stable "own" icon.
+const ICON_POOL: LucideIcon[] = [
+  Folder, LayoutGrid, Star, Zap, Globe, Compass, Target, Shield,
+  Bookmark, Tag, Flag, Activity, Map, Layers, ListTodo, ClipboardList,
+];
+
+// The chip colors — muted institutional tones from the app palette (the
+// production ERP gives every parent its own colored circle).
+const CHIP_COLORS = [
+  "#2E4455", // stone
+  "#495E79", // slate — the sidebar blue
+  "#2F7A4F", // green
+  "#2E6E63", // teal
+  "#A86414", // amber
+  "#8C3A3A", // maroon
+  "#6E4A6E", // plum
+  "#4E5D6C", // steel
+];
+
+function hashLabel(label: string): number {
+  let h = 0;
+  for (let i = 0; i < label.length; i++) h = (h * 31 + label.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+function groupIcon(label: string): LucideIcon {
+  return GROUP_ICONS[label] ?? ICON_POOL[hashLabel(label) % ICON_POOL.length];
+}
+
+function chipColor(label: string): string {
+  return CHIP_COLORS[hashLabel(label) % CHIP_COLORS.length];
+}
 
 function leafPath(href: string): string {
   return href.split("?")[0];
@@ -129,9 +338,8 @@ export default function Sidebar() {
 
   const [filter, setFilter] = useState("");
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  const [rails, setRails] = useRails();
-  // html.rail-collapsed / html.rails-collapsed do the hiding (globals.css);
-  // applied post-hydration by the store's class-sync effect.
+  // html.rail-collapsed does the hiding (globals.css); applied post-hydration
+  // by the store's class-sync effect. The ONLY toggle is in the TopBar.
   useRailsClasses();
 
   const tree = useMemo(
@@ -140,20 +348,28 @@ export default function Sidebar() {
   );
 
   function renderNodes(nodes: NavNode[], trail: string[], depth: number): React.ReactNode {
-    return nodes.map((n) => {
+    const items = nodes.map((n) => {
       const path = [...trail, n.label].join(" / ");
       if (n.children) {
         const onActivePath = active.has(path);
         const isCollapsed =
           collapsed[path] ?? (filter.trim() ? false : depth >= 2 && !onActivePath);
+        const Icon = groupIcon(n.label);
         return (
           <div key={path} className={`nav-group${isCollapsed ? "" : " open"}`}>
             <button
               type="button"
-              className="nav-group-head"
+              className={`nav-group-head${onActivePath ? " on-trail" : ""}`}
               onClick={() => setCollapsed((c) => ({ ...c, [path]: !isCollapsed }))}
               aria-expanded={!isCollapsed}
             >
+              <span
+                className="nav-chip"
+                style={{ background: onActivePath ? "var(--accent)" : chipColor(n.label) }}
+                aria-hidden
+              >
+                <Icon size={13} aria-hidden />
+              </span>
               <span className="name">{n.label}</span>
               <span className="nav-caret" aria-hidden>
                 <ChevronDown size={14} aria-hidden />
@@ -171,20 +387,41 @@ export default function Sidebar() {
           className={path === activeLeafPath ? "active" : ""}
           title={n.label}
         >
-          <span className="item-dot" aria-hidden />
+          <CircleDot size={13} className="leaf-ic" aria-hidden />
           <span>{n.label}</span>
         </Link>
       );
     });
+    // Root sections sit in their own blocks with hairline dividers between
+    // them — exactly the production ERP's flyout grouping.
+    if (depth === 0) {
+      return items.map((item, i) => (
+        <div className="nav-root" key={`root-${i}`}>
+          {item}
+        </div>
+      ));
+    }
+    return items;
   }
 
   const today = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+
+  // One active rail icon at a time: on the dashboard (no ?section=) only the
+  // dashboard mark lights; on a record/leaf, only its section; with an
+  // explicit ?section=, only that one. Never two highlights at once.
+  const railActive = (name: string): boolean =>
+    (!isFrappe && !isStudio && sectionParam === name) ||
+    (!isFrappe && !isStudio && !sectionParam && activeLeaf?.section === name);
 
   return (
     <>
       <nav className="icon-rail" aria-label="Sections">
         <Link href="/" title="Dashboard" style={{ textDecoration: "none" }}>
-          <button className={pathname === "/" && !sectionParam ? "active" : ""} title="Dashboard" aria-label="Dashboard">
+          <button
+            className={pathname === "/" && !sectionParam ? "active" : ""}
+            title="Dashboard"
+            aria-label="Dashboard"
+          >
             <LayoutDashboard size={20} aria-hidden />
           </button>
         </Link>
@@ -196,7 +433,7 @@ export default function Sidebar() {
               href={`/?section=${encodeURIComponent(s.name)}&module=${encodeURIComponent(s.name)}`}
               style={{ textDecoration: "none" }}
             >
-              <button className={!isFrappe && !isStudio && activeSection === s.name ? "active" : ""} title={s.name} aria-label={s.name}>
+              <button className={railActive(s.name) ? "active" : ""} title={s.name} aria-label={s.name}>
                 <Icon size={20} aria-hidden />
               </button>
             </Link>
@@ -212,70 +449,52 @@ export default function Sidebar() {
             <Database size={20} aria-hidden />
           </button>
         </Link>
-        <button
-          type="button"
-          className="rail-collapse-btn"
-          title="Hide both sidebars"
-          onClick={() => setRails("all-collapsed")}
-          aria-label="Hide both sidebars"
-        >
-          <ChevronsLeft size={16} aria-hidden />
-        </button>
       </nav>
       <aside className="side-rail" aria-label="Navigation">
         {isFrappe ? (
           <>
             <div className="rail-header">
               <span className="rail-title">Frappe Source Catalog</span>
-              <button type="button" className="rail-collapse-btn small" title="Hide side rail" onClick={() => setRails("side-collapsed")} aria-label="Hide side rail">
-                <ChevronsLeft size={14} aria-hidden />
-              </button>
             </div>
             <div className="nav-tree">
-              <Link href="/frappe" className={pathname === "/frappe" ? "active" : ""}>
-                <span className="item-dot" aria-hidden />
-                <span>DocTypes (1,322)</span>
-              </Link>
-              <Link href="/frappe/workflows" className={pathname === "/frappe/workflows" ? "active" : ""}>
-                <span className="item-dot" aria-hidden />
-                <span>Workflows</span>
-              </Link>
-              <Link href="/frappe/sidebars" className={pathname === "/frappe/sidebars" ? "active" : ""}>
-                <span className="item-dot" aria-hidden />
-                <span>Workspaces</span>
-              </Link>
-              <Link href="/frappe/assets" className={pathname === "/frappe/assets" ? "active" : ""}>
-                <span className="item-dot" aria-hidden />
-                <span>Assets</span>
-              </Link>
+              {[
+                { label: "DocTypes (1,322)", href: "/frappe" },
+                { label: "Workflows", href: "/frappe/workflows" },
+                { label: "Workspaces", href: "/frappe/sidebars" },
+                { label: "Assets", href: "/frappe/assets" },
+              ].map((item) => (
+                <div className="nav-root" key={item.href}>
+                  <Link href={item.href} className={pathname === item.href ? "active" : ""}>
+                    <CircleDot size={13} className="leaf-ic" aria-hidden />
+                    <span>{item.label}</span>
+                  </Link>
+                </div>
+              ))}
             </div>
           </>
         ) : isStudio ? (
           <>
             <div className="rail-header">
               <span className="rail-title">Schema Studio</span>
-              <button type="button" className="rail-collapse-btn small" title="Hide side rail" onClick={() => setRails("side-collapsed")} aria-label="Hide side rail">
-                <ChevronsLeft size={14} aria-hidden />
-              </button>
             </div>
             <div className="nav-tree">
-              <Link href="/studio" className={pathname === "/studio" ? "active" : ""}>
-                <span className="item-dot" aria-hidden />
-                <span>Add a field</span>
-              </Link>
-              <Link href="/frappe" className={pathname === "/frappe" ? "active" : ""}>
-                <span className="item-dot" aria-hidden />
-                <span>Browse DocTypes</span>
-              </Link>
+              {[
+                { label: "Add a field", href: "/studio" },
+                { label: "Browse DocTypes", href: "/frappe" },
+              ].map((item) => (
+                <div className="nav-root" key={item.href}>
+                  <Link href={item.href} className={pathname === item.href ? "active" : ""}>
+                    <CircleDot size={13} className="leaf-ic" aria-hidden />
+                    <span>{item.label}</span>
+                  </Link>
+                </div>
+              ))}
             </div>
           </>
         ) : (
           <>
             <div className="rail-header">
               <span className="rail-title">{section.name}</span>
-              <button type="button" className="rail-collapse-btn small" title="Hide side rail" onClick={() => setRails("side-collapsed")} aria-label="Hide side rail">
-                <ChevronsLeft size={14} aria-hidden />
-              </button>
             </div>
             <div className="rail-filter">
               <div className="filter-wrap">
@@ -304,17 +523,6 @@ export default function Sidebar() {
           </div>
         </div>
       </aside>
-      {rails !== "open" && (
-        <button
-          type="button"
-          className="rails-expand"
-          title="Show sidebars"
-          onClick={() => setRails("open")}
-          aria-label="Show sidebars"
-        >
-          <ChevronsRight size={18} aria-hidden />
-        </button>
-      )}
     </>
   );
 }

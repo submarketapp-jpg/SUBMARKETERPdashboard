@@ -10,7 +10,10 @@ export const metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    // rail-collapsed on <html>: the sidebar always paints collapsed — it
+    // opens only on a click of the header-nav toggle. The rails store's
+    // class-sync effect keeps this class in step afterwards.
+    <html lang="en" className="rail-collapsed">
       <body>
         <div className="shell">
           <Suspense fallback={null}>

@@ -55,11 +55,9 @@ function InvestInner() {
 
   const params = search.toString();
   useEffect(() => {
-    setError("");
     api<Resp>(`/api/invest/properties?${params}`)
       .then(setData)
       .catch((e) => setError(e.message));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params]);
 
   function go(next: URLSearchParams) {

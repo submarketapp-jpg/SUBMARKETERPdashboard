@@ -142,23 +142,44 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 }
 .nav-tree a:hover { background: var(--neutral); color: var(--text); text-decoration: none; }
 .nav-tree a.active { background: var(--accent); color: #fff; }
-.nav-tree a.active .item-dot { background: #fff; }
-.item-dot {
-  width: 5px; height: 5px; border-radius: 50%; background: var(--border-2);
-  flex-shrink: 0;
+/* Every leaf carries the same circled-dot glyph — continuity down the
+   whole tree, exactly like the production ERP's flyout children. */
+.nav-tree a .leaf-ic { color: var(--text-3); flex: none; }
+.nav-tree a.active .leaf-ic { color: #fff; }
+
+/* Root sections — each top-level item sits in its own .nav-root block,
+   a hairline divider between every one of them (production ERP). */
+.nav-tree > .nav-root + .nav-root {
+  border-top: 1px solid var(--border);
+  margin-top: 6px; padding-top: 8px;
 }
+
+/* Parent group heads — icon chip + label + chevron, like the ERP's
+   CRM Overview / Contacts rows. */
 .nav-group-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 6px;
-  width: calc(100% - 20px); margin: 1px 10px; padding: 7px 10px;
+  display: flex; align-items: center; gap: 8px;
+  width: calc(100% - 20px); margin: 1px 10px; padding: 6px 10px;
   border: none; background: none; text-align: left;
   font-size: 12px; font-weight: 500; color: var(--text-2);
   border-radius: var(--radius-sm);
-  white-space: nowrap; overflow: hidden;
+  white-space: nowrap;
 }
 .nav-group-head:hover { background: var(--neutral); }
 .nav-group-head .name {
+  flex: 1; min-width: 0;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.nav-chip {
+  width: 20px; height: 20px; border-radius: 50%; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: #fff;
+}
+.nav-chip svg { width: 12px; height: 12px; }
+/* The active trail: parents on it carry the accent chip and a bold name —
+   the highlight flows from the rail icon through every parent to the
+   active leaf, never partial. */
+.nav-group-head.on-trail .name { color: var(--text); font-weight: 600; }
+.nav-group-head.on-trail .nav-caret { color: var(--accent); }
 .nav-caret { color: var(--text-3); flex: none; display: inline-flex; transition: transform .15s; }
 .nav-group.open > .nav-group-head .nav-caret { transform: rotate(180deg); }
 .nav-group-kids {
@@ -237,31 +258,10 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 html.rail-collapsed .topbar .rail-toggle .icon-when-open { display: none; }
 html.rail-collapsed .topbar .rail-toggle .icon-when-closed { display: flex; }
 
-/* Collapsible double sidebar — classes toggled on <html>, persisted in
-   localStorage. */
+/* Collapsible double sidebar — one control, the header-nav toggle. The
+   class starts on <html> server-side (the sidebar ALWAYS paints
+   collapsed) and the rails store keeps it in step after every click. */
 html.rail-collapsed .side-rail { display: none; }
-html.rails-collapsed .icon-rail,
-html.rails-collapsed .side-rail { display: none; }
-.rail-collapse-btn {
-  border: none; background: transparent; color: var(--text-3);
-  width: 28px; height: 28px; border-radius: var(--radius-sm);
-  display: inline-flex; align-items: center; justify-content: center;
-  flex: none;
-}
-.rail-collapse-btn:hover { background: var(--neutral); color: var(--text); }
-.rail-collapse-btn.small { width: 24px; height: 24px; }
-.rail-collapse-btn svg { width: 14px; height: 14px; }
-.icon-rail .rail-collapse-btn { margin-top: auto; }
-.rails-expand {
-  position: fixed; left: 0; top: 50%; transform: translateY(-50%); z-index: 60;
-  width: 26px; height: 72px; border: 1px solid var(--border); border-left: none;
-  border-radius: 0 var(--radius) var(--radius) 0;
-  background: var(--bg); color: var(--text-2);
-  display: flex; align-items: center; justify-content: center;
-  box-shadow: 2px 2px 8px rgba(25,25,25,0.10);
-}
-.rails-expand:hover { background: var(--neutral); color: var(--text); }
-.rails-expand svg { width: 16px; height: 16px; }
 
 /* ═══ Content screen ═══ */
 .content {
@@ -586,7 +586,6 @@ table.data td { padding: 12px 16px; }
     border-right: none; border-top: 1px solid var(--border);
     background: var(--bg); z-index: 70;
   }
-  .icon-rail .rail-collapse-btn { margin-top: 0; margin-left: auto; }
   .icon-rail button.active::before { display: none; }
   .grid.cols-2, .grid.cols-3, .grid.cols-4 { grid-template-columns: 1fr; }
   .form-grid { grid-template-columns: 1fr; }

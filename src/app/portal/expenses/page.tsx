@@ -18,9 +18,16 @@ export default function ExpensesPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const load = async () => {
-    try { setData(await api<Resp>("/api/portal/expenses")); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    try {
+      const r = await api<Resp>("/api/portal/expenses");
+      setData(r);
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    api<Resp>("/api/portal/expenses")
+      .then(setData)
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+  }, []);
   const decide = async (name: string, action: "approve" | "reject") => {
     setError(""); setNotice("");
     try {

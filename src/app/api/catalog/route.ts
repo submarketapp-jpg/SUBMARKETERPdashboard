@@ -6,13 +6,13 @@ import { DOCTYPES } from "@/lib/doctypes-meta";
 
 export const GET = handler(async (_client, _tenantId, req) => {
   const q = parseQuery(req);
-  const module = q.get("module");
+  const moduleName = q.get("module");
   const term = (q.get("q") ?? "").toLowerCase();
   const virtual = q.get("virtual");
   const submittable = q.get("submittable");
   const rows = Object.entries(DOCTYPES)
     .filter(([name, m]) => {
-      if (module && m.module !== module) return false;
+      if (moduleName && m.module !== moduleName) return false;
       if (term && !name.toLowerCase().includes(term)) return false;
       if (virtual === "1" && !m.is_virtual) return false;
       if (virtual === "0" && m.is_virtual) return false;

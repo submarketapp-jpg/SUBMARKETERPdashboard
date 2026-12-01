@@ -1,4 +1,4 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+# See https://help.github.com/articles/ignoring-files/ for more information about ignoring files.
 
 # dependencies
 node_modules
@@ -30,16 +30,57 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files — never commit secrets
 .env*
 
 # vercel
 .vercel
 
-
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# ─────────────────────────────────────────────────────────────
+# This repo carries SRC ONLY + the SQL database scripts.
+# Everything else that lives in the workspace stays local:
+# ─────────────────────────────────────────────────────────────
+
+# unused default Prisma template — the app runs on pg via sql/
+/prisma/
+
+# local artifacts
+/download/
+/upload/
+/db/
+
+# websocket example — not part of the app
+/examples/
+
+# sandbox environment test scripts
+/tests/
+
+# scratch tool output
+/tool-results/
+
+# z-ai skill scripts
+/skills/
+
+# local postgres service runtime + data
+/mini-services/
+
+# local metadata generation tooling
+/submarket-tools/
+
+# z scripts (sandbox runtime helpers)
+/.zscripts/
+
+# agent working context
+/agent-ctx/
+
+# sandbox gateway config
+/Caddyfile
+
+# misc local files
 local-*
 .claude
 .z-ai-config
@@ -48,7 +89,4 @@ dev.log
 dev.out.log
 test
 prompt
-
 server.log
-# Skills directory
-/skills/

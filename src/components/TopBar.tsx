@@ -150,14 +150,16 @@ export default function TopBar() {
 
   return (
     <header className="topbar">
-      {/* State-independent DOM: both icons are rendered and the html.rail-*
-          classes pick the visible one (globals.css), so the server-rendered
-          markup hydrates identically whatever localStorage holds. */}
+      {/* The ONE sidebar control, in the header nav's left-hand corner.
+          State-independent DOM: both icons render and the html.rail-*
+          classes pick the visible one (globals.css), so the markup hydrates
+          identically — the class ships collapsed from the server and the
+          rails store keeps it in step after every click. */}
       <button
         type="button"
         className="icon-btn rail-toggle"
-        title="Toggle sidebars"
-        aria-label="Toggle sidebars"
+        title="Toggle sidebar"
+        aria-label="Toggle sidebar"
         onClick={toggleRails}
       >
         <span className="icon-when-open"><PanelLeftClose size={16} aria-hidden /></span>

@@ -1,53 +1,34 @@
 // lib/rails.ts — shared state for the double sidebar (icon rail + side
-// rail), so the Sidebar rails and the TopBar toggle button read and write
-// the same state across components. The choice persists in localStorage;
-// the html.rail-collapsed / html.rails-collapsed classes do the hiding
-// (see globals.css). useSyncExternalStore keeps every subscriber in sync.
-// Hydration: the server always renders the rails open — the client store
-// may already hold a collapsed state from localStorage, so React first
-// hydrates with the constant server snapshot, then re-renders with the
-// real one, and the html classes are applied from an effect (after
-// hydration) — never at module init, which would mismatch the
-// server-rendered <html> attributes.
+// rail). ONE control: the toggle in the header nav's left-hand corner
+// (TopBar), like the production ERP. The sidebar is ALWAYS collapsed by
+// default — it only opens on a person's click of that icon, and every
+// fresh page load starts collapsed again (nothing is persisted). The
+// html.rail-collapsed class does the hiding (see globals.css) and is
+// applied by the store's class-sync effect.
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
 
-export type RailState = "open" | "side-collapsed" | "all-collapsed";
+export type RailState = "open" | "side-collapsed";
 
-const KEY = "submarket-rails";
-
-let state: RailState = "open";
+let state: RailState = "side-collapsed";
 const listeners = new Set<() => void>();
-
-if (typeof window !== "undefined") {
-  try {
-    const saved = window.localStorage.getItem(KEY);
-    if (saved === "side-collapsed" || saved === "all-collapsed") state = saved;
-  } catch {
-    // storage unavailable — rails stay open
-  }
-}
 
 export function applyRailsClasses(r: RailState): void {
   if (typeof document === "undefined") return;
   document.documentElement.classList.toggle("rail-collapsed", r !== "open");
-  document.documentElement.classList.toggle("rails-collapsed", r === "all-collapsed");
+  // Legacy class from the old in-rail collapse buttons — always scrub it.
+  document.documentElement.classList.remove("rails-collapsed");
 }
 
 export function setRails(next: RailState): void {
   state = next;
-  try {
-    window.localStorage.setItem(KEY, state);
-  } catch {
-    // ignore
-  }
   for (const l of listeners) l();
 }
 
-// The TopBar toggle: open hides both rails, anything collapsed reopens them.
+// The one header-nav toggle: collapsed opens the sidebar, open collapses it.
 export function toggleRails(): void {
-  setRails(state === "open" ? "all-collapsed" : "open");
+  setRails(state === "open" ? "side-collapsed" : "open");
 }
 
 function subscribe(fn: () => void): () => void {
@@ -59,9 +40,10 @@ function getSnapshot(): RailState {
   return state;
 }
 
-// Constant: the server never renders a collapsed rail tree.
+// Constant and identical to the initial client state ("side-collapsed") —
+// the server-rendered markup hydrates identically, no flash, no mismatch.
 function getServerSnapshot(): RailState {
-  return "open";
+  return "side-collapsed";
 }
 
 export function useRails(): [RailState, typeof setRails] {
@@ -69,8 +51,8 @@ export function useRails(): [RailState, typeof setRails] {
   return [r, setRails];
 }
 
-// Keeps the html classes in sync with the rail state (mount + every
-// change). Mounted by the Sidebar, the one component that owns both rails.
+// Keeps the html class in sync with the rail state (mount + every change).
+// Mounted by the Sidebar, the one component that owns both rails.
 export function useRailsClasses(): void {
   const [r] = useRails();
   useEffect(() => {

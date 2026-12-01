@@ -19,7 +19,11 @@ export default function SavedSearchesPage() {
       setSearches(r.searches);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    api<{ searches: Search[] }>("/api/portal/saved-searches")
+      .then((r) => setSearches(r.searches))
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+  }, []);
 
   const save = async () => {
     setError("");
