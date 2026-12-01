@@ -1,12 +1,16 @@
 // components/Sidebar.tsx — the double sidebar (icon rail + side rail),
 // client-side so it can mark the active section/leaf from the URL. It
-// follows the production ERP: the icon rail is always visible; the side
-// rail paints ALWAYS COLLAPSED and opens only on a person's click of the
-// one toggle in the header nav (TopBar, left-hand corner) — there is no
-// other collapse control anywhere in the rails. Inside the side rail,
-// every root section sits in its own block with a hairline divider
-// between blocks; every parent (group head) carries its own circular
-// icon chip and rotating chevron; every leaf carries the same
+// follows the ACML exactly: the icon rail is always visible and carries
+// the light neutral gray; the side rail is white, paints ALWAYS COLLAPSED
+// and opens only on a person's click of the ONE toggle — which lives INSIDE
+// the sidebar (the ACML's top-left square on the side rail; and, because
+// the side rail is hidden when collapsed, the same control waits at the
+// bottom of the icon rail). NOTHING sidebar-related sits in the header.
+// The side rail carries NO title header — every page already carries its
+// own headline and breadcrumbs, so the sidebar is never named. Inside the
+// side rail, every root section sits in its own block with a hairline
+// divider between blocks; every parent (group head) carries its own
+// circular icon chip and rotating chevron; every leaf carries the same
 // circled-dot glyph; the active leaf's whole trail highlights — accent
 // chip + bold name on each parent, accent pill on the leaf — so rail,
 // parents and leaf always light up consistently.
@@ -36,6 +40,8 @@ import {
   ChevronDown,
   Search,
   CircleDot,
+  PanelLeftClose,
+  PanelLeftOpen,
   // parent-chip icons (curated per group label)
   Store,
   Receipt,
@@ -112,7 +118,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { NAV_SECTIONS, type NavNode } from "@/lib/nav";
-import { useRailsClasses } from "@/lib/rails";
+import { toggleRails, useRailsClasses } from "@/lib/rails";
 
 // One icon per section (the icon rail) — the icon describes the section,
 // the label underneath stays Sunny's exact naming. Boxes is the fallback.
@@ -170,6 +176,7 @@ const GROUP_ICONS: Record<string, LucideIcon> = {
   "Buying Reports": Package,
   "Construction Project Reports": ClipboardList,
   "Stock Reports": Layers,
+  "Inventory Reports": Layers,
   "Asset Reports": Wrench,
   "HR Reports": Users,
   Company: Network,
@@ -204,7 +211,17 @@ const GROUP_ICONS: Record<string, LucideIcon> = {
   Items: Package,
   POS: Barcode,
   "Serial & Batch": QrCode,
-  Banking: PiggyBank,
+  // Financial / Accounting tree — Sunny's renamed groups (the DocTypes
+  // underneath are unchanged; Stock is Inventory now, etc.)
+  "Bank Transactions": Landmark,
+  "Expense Transactions": ReceiptText,
+  "Sales Transactions": ShoppingCart,
+  "Customer Transactions": Contact,
+  "Business Tax": Percent,
+  "Sales Tax": Percent,
+  "Products & Services": Package,
+  Inventory: Boxes,
+  "Banking": PiggyBank,
   Taxes: Percent,
   Budgeting: Wallet,
   "Value Changes": TrendingUp,
@@ -251,16 +268,16 @@ const ICON_POOL: LucideIcon[] = [
 ];
 
 // The chip colors — muted institutional tones from the app palette (the
-// production ERP gives every parent its own colored circle).
+// ACML gives every parent its own colored circle; no blue tones).
 const CHIP_COLORS = [
-  "#2E4455", // stone
-  "#495E79", // slate — the sidebar blue
+  "#44403C", // stone
+  "#5B6670", // steel gray
   "#2F7A4F", // green
   "#2E6E63", // teal
   "#A86414", // amber
   "#8C3A3A", // maroon
   "#6E4A6E", // plum
-  "#4E5D6C", // steel
+  "#4E5D6C", // graphite
 ];
 
 function hashLabel(label: string): number {
@@ -292,20 +309,31 @@ function findActiveLeaf(pathname: string): { section: string; trail: string[] } 
   // never infer a section from it (the dashboard shows the ?section= param
   // or Invest). A leaf matches when its path equals the current path, or
   // the current path is a record under it (/doc/Item/<name>).
+  // When the path is a DocType screen (/doc/<DocType>…), the leaf that
+  // NAMES the DocType wins over any leaf that merely links to it — the
+  // Item leaf under Financial highlights for /doc/Item, not whichever
+  // other screen also happens to open /doc/Item.
   if (pathname === "/") return null;
+  const docMatch = /^\/doc\/([^/]+)(?:\/|$)/.exec(pathname);
+  const docType = docMatch ? decodeURIComponent(docMatch[1]) : null;
+  const exact: { section: string; trail: string[] }[] = [];
+  const generic: { section: string; trail: string[] }[] = [];
   for (const s of NAV_SECTIONS) {
-    let hit: string[] | null = null;
     const walk = (nodes: NavNode[], trail: string[]): void => {
       for (const n of nodes) {
-        if (hit) return;
         const t = [...trail, n.label];
-        if (n.children) walk(n.children, t);
-        else if (n.href && isLeafActive(pathname, n.href)) hit = t;
+        if (n.children) { walk(n.children, t); continue; }
+        if (!n.href || !isLeafActive(pathname, n.href)) continue;
+        const m = { section: s.name, trail: t };
+        if (docType !== null && n.label === docType) exact.push(m);
+        else generic.push(m);
       }
     };
     walk(s.children, [s.name]);
-    if (hit) return { section: s.name, trail: hit };
+    if (exact.length > 0) break;
   }
+  if (exact.length > 0) return exact[0];
+  if (generic.length > 0) return generic[0];
   return null;
 }
 
@@ -437,6 +465,11 @@ export default function Sidebar() {
   return (
     <>
       <nav className="icon-rail" aria-label="Sections">
+        {/* The brand square — the rail's first tile, like the ACML's logo
+            block. It is a link home, NOT a button in the header. */}
+        <Link href="/" className="rail-logo" title="Submarket — Dashboard" aria-label="Dashboard">
+          <Landmark size={16} aria-hidden />
+        </Link>
         <Link href="/" title="Dashboard" style={{ textDecoration: "none" }}>
           <button
             className={pathname === "/" && !sectionParam ? "active" : ""}
@@ -470,12 +503,33 @@ export default function Sidebar() {
             <Database size={20} aria-hidden />
           </button>
         </Link>
+        {/* The sidebar's OWN control, part two: while the side rail is
+            hidden (collapsed) this is the one toggle that opens it — the
+            same control that sits at the top-left of the side rail when
+            it is open. One control, inside the sidebar, never the header. */}
+        <button
+          type="button"
+          className="rail-toggle-rail"
+          onClick={toggleRails}
+          title="Open sidebar"
+          aria-label="Open sidebar"
+        >
+          <PanelLeftOpen size={18} aria-hidden />
+        </button>
       </nav>
       <aside className="side-rail" aria-label="Navigation">
         {isFrappe ? (
           <>
-            <div className="rail-header">
-              <span className="rail-title">Frappe Source Catalog</span>
+            <div className="rail-toggle-row">
+              <button
+                type="button"
+                className="rail-toggle"
+                onClick={toggleRails}
+                title="Collapse sidebar"
+                aria-label="Collapse sidebar"
+              >
+                <PanelLeftClose size={15} aria-hidden />
+              </button>
             </div>
             <div className="nav-tree">
               {[
@@ -495,8 +549,16 @@ export default function Sidebar() {
           </>
         ) : isStudio ? (
           <>
-            <div className="rail-header">
-              <span className="rail-title">Schema Studio</span>
+            <div className="rail-toggle-row">
+              <button
+                type="button"
+                className="rail-toggle"
+                onClick={toggleRails}
+                title="Collapse sidebar"
+                aria-label="Collapse sidebar"
+              >
+                <PanelLeftClose size={15} aria-hidden />
+              </button>
             </div>
             <div className="nav-tree">
               {[
@@ -514,8 +576,19 @@ export default function Sidebar() {
           </>
         ) : (
           <>
-            <div className="rail-header">
-              <span className="rail-title">{section.name}</span>
+            {/* The sidebar's OWN control — the ACML's small bordered square
+                alone at the top-left of the side rail, above the filter. NO
+                title beside it: the page already names itself. */}
+            <div className="rail-toggle-row">
+              <button
+                type="button"
+                className="rail-toggle"
+                onClick={toggleRails}
+                title="Collapse sidebar"
+                aria-label="Collapse sidebar"
+              >
+                <PanelLeftClose size={15} aria-hidden />
+              </button>
             </div>
             <div className="rail-filter">
               <div className="filter-wrap">
@@ -532,7 +605,7 @@ export default function Sidebar() {
             <div className="nav-tree">
               {renderNodes(tree, [section.name], 0)}
               {filter.trim() && tree.length === 0 && (
-                <p className="muted small" style={{ padding: "8px 12px", margin: 0 }}>No matches in {section.name} for “{filter}”.</p>
+                <p className="muted small" style={{ padding: "8px 12px", margin: 0 }}>No matches for “{filter}”.</p>
               )}
             </div>
           </>

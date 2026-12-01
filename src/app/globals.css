@@ -1,29 +1,32 @@
 /* Submarket Operations Workspace — Sunny's palette, exactly. The rules:
    • The canvas is PURE WHITE. No coloration anywhere on the canvas.
    • The ONE gray surface is the icon sidebar (the icon rail) — it carries
-     the stone gray, like the production ERP; every icon on it is light.
+     the ACML's light neutral gray; every icon on it is dark gray.
    • The header, the side rail and all cards are WHITE.
-   • The accent is STONE GRAY (#2E4455) — logo mark, primary buttons, active
-     nav, avatar, focus borders. Never a large surface except the icon rail.
-   • BLUE (#495E79) is reserved for the double sidebar's section headers /
-     nav text and small caption lines — nowhere else.
+   • The accent is STONE GRAY (#44403C) — logo mark, primary buttons, active
+     nav, avatar, focus borders. Never a large surface.
+   • GRAY MEANS GRAY: the sidebar is gray-toned (rail surface, nav text,
+     hairlines) — never blue.
    • Bold and colorful are not the tools: weight 500-600 max, status color
      only on chips. */
 :root {
   --bg: #ffffff;            /* header, rails, cards, inputs */
   --canvas: #ffffff;        /* the page canvas — PURE WHITE, no tint */
   --siderail: #ffffff;      /* side rail is white, like the portal */
+  --rail: #ececec;          /* icon rail — the ACML's light neutral gray */
+  --rail-icon: #444746;     /* dark gray icons on the light gray rail */
+  --rail-active: #dadce0;   /* active rail icon pill */
   --neutral: #f4f4f4;       /* neutral fill: hover, thead, filter input */
   --hover: #f4f4f4;
-  --institutional: #ebf1ff; /* institutional tint (hover, open chip) */
+  --institutional: #f1f1f0; /* neutral tint (hover, open chip) */
   --text: #191919;
-  --text-2: #495e79;        /* the blue — sidebar section headers + captions */
-  --text-3: #a8afc1;        /* micro-labels, placeholders */
-  --border: #d5def6;
-  --border-2: #d0d5d8;
-  --border-3: #dbdce8;
-  --accent: #2e4455;        /* stone gray */
-  --accent-hover: #243645;
+  --text-2: #41474d;        /* gray — nav text and captions (never blue) */
+  --text-3: #8a9096;        /* micro-labels, placeholders */
+  --border: #dde0e3;
+  --border-2: #d0d3d7;
+  --border-3: #dcdee2;
+  --accent: #44403c;        /* stone gray */
+  --accent-hover: #38352f;
   --success: #2f7a4f;
   --success-bg: #e7f4ec;
   --warning: #a86414;
@@ -77,46 +80,59 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 /* ═══ Shell: icon rail | side rail | main (topbar + content) ═══ */
 .shell { display: flex; min-height: 100vh; }
 
-/* Icon rail — THE gray: the icon sidebar carries the stone gray (the
-   production ERP's dark rail), light icons, 40px targets. Everything else
-   in the shell is white. */
+/* Icon rail — THE gray: the icon sidebar carries the ACML's light neutral
+   gray, dark gray icons, 40px targets. Everything else in the shell is
+   white. */
 .icon-rail {
   width: var(--rail-w); flex: 0 0 var(--rail-w);
-  background: var(--accent); border-right: 1px solid var(--accent-hover);
+  background: var(--rail); border-right: 1px solid var(--border-2);
   display: flex; flex-direction: column; align-items: center;
   padding: 12px 0; gap: 4px; position: sticky; top: 0; height: 100vh;
 }
+/* The brand square — the rail's first tile, like the ACML's logo block. */
+.icon-rail .rail-logo {
+  width: 32px; height: 32px; margin-bottom: 6px; border-radius: var(--radius-sm);
+  background: var(--accent); color: #fff;
+  display: flex; align-items: center; justify-content: center; flex: none;
+}
+.icon-rail .rail-logo:hover { background: var(--accent-hover); }
+.icon-rail .rail-logo svg { width: 16px; height: 16px; }
 .icon-rail button {
   width: 40px; height: 40px; border: none; border-radius: var(--radius);
-  background: transparent; color: #c3ccd8;
+  background: transparent; color: var(--rail-icon);
   display: flex; align-items: center; justify-content: center;
   position: relative; transition: background .12s, color .12s;
 }
-.icon-rail button:hover { background: rgba(255,255,255,0.10); color: #fff; }
-.icon-rail button.active { background: rgba(255,255,255,0.16); color: #fff; }
+.icon-rail button:hover { background: rgba(25,25,25,0.06); color: var(--text); }
+.icon-rail button.active { background: var(--rail-active); color: var(--text); }
 .icon-rail button.active::before {
   content: ""; position: absolute; left: -8px; top: 50%; transform: translateY(-50%);
-  width: 3px; height: 20px; background: #fff; border-radius: 0 3px 3px 0;
+  width: 3px; height: 20px; background: var(--accent); border-radius: 0 3px 3px 0;
 }
 .icon-rail button svg { width: 20px; height: 20px; }
 
-/* Side rail — white, structured like the portal: header / filter / nav /
-   footer, each separated by a hairline. */
+/* Side rail — white, structured like the portal: toggle / filter / nav /
+   footer, each separated by a hairline. NO title header — the page itself
+   carries the headline and the breadcrumbs, so the sidebar is never named. */
 .side-rail {
   width: var(--siderail-w); flex: 0 0 var(--siderail-w);
   background: var(--siderail); border-right: 1px solid var(--border);
   display: flex; flex-direction: column;
   position: sticky; top: 0; height: 100vh; overflow: hidden;
 }
-.rail-header {
-  padding: 14px 16px 10px; border-bottom: 1px solid var(--border);
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  flex: none;
+/* The sidebar's own collapse control — the ACML's top-left square toggle:
+   a small bordered square button alone on the band above the filter. */
+.rail-toggle-row {
+  flex: none; display: flex; align-items: center;
+  min-height: 48px; padding: 10px 16px 6px;
 }
-.rail-title {
-  font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
-  text-transform: uppercase; color: var(--text-2);
+.rail-toggle {
+  width: 30px; height: 28px; border: 1px solid var(--border-2);
+  border-radius: 5px; background: var(--bg); color: var(--text-2);
+  display: inline-flex; align-items: center; justify-content: center;
 }
+.rail-toggle:hover { background: var(--neutral); color: var(--text); }
+.rail-toggle svg { width: 15px; height: 15px; }
 .rail-filter { padding: 10px 12px; border-bottom: 1px solid var(--border); flex: none; }
 .rail-filter .filter-wrap {
   position: relative; display: flex; align-items: center;
@@ -133,8 +149,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .rail-filter input:focus { background: var(--bg); border-color: var(--accent); }
 .filter-wrap input { border: none; background: transparent; outline: none; flex: 1; min-width: 0; }
 
-/* Nav tree — the double sidebar's section headers. THIS is the blue:
-   group heads, leaf links and the rail title all carry #495E79. */
+/* Nav tree — gray text on white: group heads and leaf links carry the
+   neutral gray, never blue. */
 .nav-tree { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 0; }
 .nav-tree a {
   display: flex; align-items: center; gap: 8px;
@@ -265,16 +281,21 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 }
 .topbar .mark.avatar svg { width: 15px; height: 15px; }
 
-/* Sidebar toggle: both icons always in the DOM (hydration-identical markup);
-   the html.rail-* classes pick the one to show. */
-.topbar .rail-toggle .icon-when-open { display: flex; }
-.topbar .rail-toggle .icon-when-closed { display: none; }
-html.rail-collapsed .topbar .rail-toggle .icon-when-open { display: none; }
-html.rail-collapsed .topbar .rail-toggle .icon-when-closed { display: flex; }
+/* Sidebar toggle — the control lives INSIDE the sidebar, exactly one
+   visible in any state: the top-left square on the side rail while it is
+   open, and (because the side rail is hidden when collapsed) the same
+   control waits at the bottom of the icon rail. Both are always in the
+   DOM — hydration-identical — and the html.rail-* classes pick which. */
+html.rail-collapsed .rail-toggle-row { display: none; }
+/* Scoped above .icon-rail button (element selector) so the base hiding wins
+   when the rail is open. */
+.icon-rail .rail-toggle-rail { display: none; margin-top: auto; }
+html.rail-collapsed .icon-rail .rail-toggle-rail { display: inline-flex; }
 
-/* Collapsible double sidebar — one control, the header-nav toggle. The
-   class starts on <html> server-side (the sidebar ALWAYS paints
-   collapsed) and the rails store keeps it in step after every click. */
+/* Collapsible double sidebar — one control, and it lives INSIDE the
+   sidebar. The class starts on <html> server-side (the sidebar ALWAYS
+   paints collapsed) and the rails store keeps it in step after every
+   click. */
 html.rail-collapsed .side-rail { display: none; }
 
 /* ═══ Content screen ═══ */
@@ -597,10 +618,14 @@ table.data td { padding: 12px 16px; }
     width: 100%; height: auto; flex: none;
     flex-direction: row; justify-content: flex-start; overflow-x: auto;
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
-    border-right: none; border-top: 1px solid var(--accent-hover);
-    background: var(--accent); z-index: 70;
+    border-right: none; border-top: 1px solid var(--border-2);
+    background: var(--rail); z-index: 70;
   }
+  .icon-rail .rail-logo { margin: 0 4px 0 0; }
   .icon-rail button.active::before { display: none; }
+  /* In the horizontal bottom bar the collapse control parks at the far
+     right end instead of the bottom. */
+  .rail-toggle-rail { margin-top: 0; margin-left: auto; }
   .grid.cols-2, .grid.cols-3, .grid.cols-4 { grid-template-columns: 1fr; }
   .form-grid { grid-template-columns: 1fr; }
   .invest-layout { grid-template-columns: 1fr; }
@@ -618,7 +643,7 @@ table.data td { padding: 12px 16px; }
 /* ═══════════════════════════════════════════════════════════════
    The Desk component layer — the Frappe Desk screens (form, list,
    workspace) rendered with this app's palette: white cards, stone
-   accent, blue only in captions/section headers, weight 500-600.
+   accent, gray captions and section headers, weight 500-600.
    ═══════════════════════════════════════════════════════════════ */
 
 /* ── Desk form header: title + status + action groups, like the top

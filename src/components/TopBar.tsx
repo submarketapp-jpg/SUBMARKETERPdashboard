@@ -1,8 +1,9 @@
 // components/TopBar.tsx — the 56px header, WHITE like the portal: stone-gray
 // logo mark, light search input with ⌘K, outline buttons and one primary
-// (+ Create) in the stone-gray accent. The search dropdown is how you reach
-// the facets: pick a scope, pick a facet chip, or open a live result — Enter
-// goes to the scope's list.
+// (+ Create) in the stone-gray accent. NOTHING sidebar-related lives here —
+// the sidebar's own collapse control is inside the sidebar. The search
+// dropdown is how you reach the facets: pick a scope, pick a facet chip, or
+// open a live result — Enter goes to the scope's list.
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -16,8 +17,6 @@ import {
   Handshake,
   Home,
   Landmark,
-  PanelLeftClose,
-  PanelLeftOpen,
   Plus,
   Receipt,
   Search,
@@ -27,7 +26,6 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api } from "@/lib/client";
-import { toggleRails } from "@/lib/rails";
 
 type Scope = "properties" | "deals" | "loans" | "doctypes";
 const SCOPES: { id: Scope; label: string; href: (q: string) => string }[] = [
@@ -150,21 +148,8 @@ export default function TopBar() {
 
   return (
     <header className="topbar">
-      {/* The ONE sidebar control, in the header nav's left-hand corner.
-          State-independent DOM: both icons render and the html.rail-*
-          classes pick the visible one (globals.css), so the markup hydrates
-          identically — the class ships collapsed from the server and the
-          rails store keeps it in step after every click. */}
-      <button
-        type="button"
-        className="icon-btn rail-toggle"
-        title="Toggle sidebar"
-        aria-label="Toggle sidebar"
-        onClick={toggleRails}
-      >
-        <span className="icon-when-open"><PanelLeftClose size={16} aria-hidden /></span>
-        <span className="icon-when-closed"><PanelLeftOpen size={16} aria-hidden /></span>
-      </button>
+      {/* No sidebar control here — the collapse button lives inside the
+          sidebar (top-left of the side rail / bottom of the icon rail). */}
       <div className="org">
         <span className="mark" title="Submarket — real-estate operations workspace">
           <Landmark size={15} aria-hidden />

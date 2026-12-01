@@ -1,9 +1,11 @@
 // lib/rails.ts — shared state for the double sidebar (icon rail + side
-// rail). ONE control: the toggle in the header nav's left-hand corner
-// (TopBar), like the production ERP. The sidebar is ALWAYS collapsed by
-// default — it only opens on a person's click of that icon, and every
-// fresh page load starts collapsed again (nothing is persisted). The
-// html.rail-collapsed class does the hiding (see globals.css) and is
+// rail). ONE control, and it lives INSIDE the sidebar — the ACML's top-left
+// square on the side rail while it is open, and (because the side rail is
+// hidden when collapsed) the same control waiting at the bottom of the icon
+// rail. Nothing sidebar-related sits in the header. The sidebar is ALWAYS
+// collapsed by default — it only opens on a person's click of that icon,
+// and every fresh page load starts collapsed again (nothing is persisted).
+// The html.rail-collapsed class does the hiding (see globals.css) and is
 // applied by the store's class-sync effect.
 "use client";
 
@@ -26,7 +28,8 @@ export function setRails(next: RailState): void {
   for (const l of listeners) l();
 }
 
-// The one header-nav toggle: collapsed opens the sidebar, open collapses it.
+// The one sidebar toggle (inside the sidebar, never the header):
+// collapsed opens the sidebar, open collapses it.
 export function toggleRails(): void {
   setRails(state === "open" ? "side-collapsed" : "open");
 }

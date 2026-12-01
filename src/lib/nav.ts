@@ -5,6 +5,11 @@
 //   • /doc/<DocType> when the ACML label IS a DocType (exact name),
 //   • the live app route when the screen has one (Map Dashboard → /invest),
 //   • /portal/screen/<id> — Sunny's own portal-screen registry — otherwise.
+// Sunny's renames are honored 1:1 with the DocTypes kept exactly as they
+// were underneath — the Financial section is the Accounting tree (Bank /
+// Expense / Sales / Customer Transactions, Business Tax, Budgeting,
+// Inventory [was Stock], Assets), every leaf still opening the same
+// DocType screen it always opened.
 // FUNDING and LENDING are two different things and are NOT connected:
 // Funding = receiving money (the borrower's financing portal screens),
 // Lending = giving money (the loan desk DocTypes). No Funding leaf opens a
@@ -348,82 +353,65 @@ export const NAV_SECTIONS: NavSection[] = [
       ]},
   ] },
   { name: "Financial", icon: "FI", children: [
-      { label: "Selling", children: [
-        { label: "Home", href: "/portal/sales" },
-        { label: "Dashboard", href: "/portal/sales" },
-        { label: "Customer", href: "/doc/Customer" },
-        { label: "Quotation", href: "/doc/Quotation" },
-        { label: "Sales Order", href: "/doc/Sales%20Order" },
-        { label: "Delivery Note", href: "/doc/Delivery%20Note" },
-        { label: "Sales Invoice", href: "/doc/Sales%20Invoice" },
-        { label: "Items", children: [
-          { label: "Item", href: "/doc/Item" },
-          { label: "Price List", href: "/doc/Price%20List" },
-          { label: "Pricing Rule", href: "/doc/Pricing%20Rule" },
-        ]},
-        { label: "POS", children: [
-          { label: "POS Profile", href: "/doc/POS%20Profile" },
-          { label: "POS Invoice", href: "/doc/POS%20Invoice" },
-          { label: "POS", href: "/doc/POS Settings" },
-        ]},
-      ]},
-      { label: "Buying", children: [
-        { label: "Home", href: "/doc/Purchase Order" },
-        { label: "Dashboard", href: "/doc/Purchase Order" },
-        { label: "Supplier", href: "/doc/Supplier" },
-        { label: "Material Request", href: "/doc/Material%20Request" },
-        { label: "Request for Quotation", href: "/doc/Request%20for%20Quotation" },
-        { label: "Supplier Quotation", href: "/doc/Supplier%20Quotation" },
-        { label: "Purchase Order", href: "/doc/Purchase%20Order" },
-        { label: "Purchase Receipt", href: "/doc/Purchase%20Receipt" },
-        { label: "Purchase Invoice", href: "/doc/Purchase%20Invoice" },
-        { label: "Items", children: [
-          { label: "Item", href: "/doc/Item" },
-          { label: "Item Group", href: "/doc/Item%20Group" },
-          { label: "Price List", href: "/doc/Price%20List" },
-        ]},
-      ]},
-      { label: "Stock", children: [
-        { label: "Home", href: "/doc/Item" },
-        { label: "Dashboard", href: "/doc/Item" },
-        { label: "Item", href: "/doc/Item" },
-        { label: "Warehouse", href: "/doc/Warehouse" },
-        { label: "Material Request", href: "/doc/Material%20Request" },
-        { label: "Stock Entry", href: "/doc/Stock%20Entry" },
-        { label: "Stock Reconciliation", href: "/doc/Stock%20Reconciliation" },
-        { label: "Purchase Receipt", href: "/doc/Purchase%20Receipt" },
-        { label: "Delivery Note", href: "/doc/Delivery%20Note" },
-        { label: "Tools", children: [
-          { label: "Pick List", href: "/doc/Pick%20List" },
-          { label: "Landed Cost Voucher", href: "/doc/Landed%20Cost%20Voucher" },
-          { label: "Quality Inspection", href: "/doc/Quality%20Inspection" },
-          { label: "Packing Slip", href: "/doc/Packing%20Slip" },
-        ]},
-        { label: "Serial & Batch", children: [
-          { label: "Serial No", href: "/doc/Serial%20No" },
-          { label: "Batch No", href: "/doc/Batch" },
-          { label: "Serial and Batch Bundle", href: "/doc/Serial%20and%20Batch%20Bundle" },
-        ]},
-      ]},
       { label: "Accounting", children: [
-        { label: "Home", href: "/portal/accounts" },
-        { label: "Dashboard", href: "/portal/accounts" },
-        { label: "Chart of Accounts", href: "/doc/Account" },
-        { label: "Sales Invoice", href: "/doc/Sales%20Invoice" },
-        { label: "Purchase Invoice", href: "/doc/Purchase%20Invoice" },
-        { label: "Payment Entry", href: "/doc/Payment%20Entry" },
-        { label: "Journal Entry", href: "/doc/Journal%20Entry" },
-        { label: "Banking", children: [
-          { label: "Banking", href: "/doc/Bank Account" },
+        { label: "Bank Transactions", children: [
+          { label: "Banking", href: "/doc/Bank%20Account" },
           { label: "Bank Account", href: "/doc/Bank%20Account" },
+          { label: "Receipts", href: "/doc/Payment%20Entry" },
+          { label: "Reconcile", href: "/doc/Bank%20Reconciliation%20Tool" },
+          { label: "Rules", href: "/doc/Bank%20Transaction%20Rule" },
+          { label: "Chart of Accounts", href: "/doc/Account" },
+          { label: "Journal Entry", href: "/doc/Journal%20Entry" },
           { label: "Bank Clearance", href: "/doc/Bank%20Clearance" },
         ]},
-        { label: "Taxes", children: [
-          { label: "Sales Tax Template", href: "/doc/Sales Taxes and Charges Template" },
-          { label: "Purchase Tax Template", href: "/doc/Purchase Taxes and Charges Template" },
-          { label: "Item Tax Template", href: "/doc/Item%20Tax%20Template" },
-          { label: "Tax Rule", href: "/doc/Tax%20Rule" },
-          { label: "Tax Withholding Categories", href: "/doc/Tax Withholding Category" },
+        { label: "Expense Transactions", children: [
+          { label: "Vendors/Supplier", href: "/doc/Supplier" },
+          { label: "Bills", href: "/doc/Purchase%20Invoice" },
+          { label: "Bill Payments", href: "/doc/Payment%20Entry" },
+          { label: "Contractors", href: "/doc/Supplier" },
+          { label: "Purchase Invoice", href: "/doc/Purchase%20Invoice" },
+          { label: "Material Request", href: "/doc/Material%20Request" },
+          { label: "Request for Quotation", href: "/doc/Request%20for%20Quotation" },
+          { label: "Supplier Quotation", href: "/doc/Supplier%20Quotation" },
+          { label: "Purchase Order", href: "/doc/Purchase%20Order" },
+          { label: "Purchase Receipt", href: "/doc/Purchase%20Receipt" },
+        ]},
+        { label: "Sales Transactions", children: [
+          { label: "Invoices", href: "/doc/Sales%20Invoice" },
+          { label: "Payment Links", href: "/doc/Payment%20Request" },
+          { label: "Sales Channels", href: "/portal/screen/sales-channels" },
+          { label: "Products & Services", children: [
+            { label: "Sales Order", href: "/doc/Sales%20Order" },
+            { label: "Payment Entry", href: "/doc/Payment%20Entry" },
+            { label: "Items", children: [
+              { label: "Item", href: "/doc/Item" },
+              { label: "Item Group", href: "/doc/Item%20Group" },
+              { label: "Price List", href: "/doc/Price%20List" },
+              { label: "Pricing Rule", href: "/doc/Pricing%20Rule" },
+            ]},
+            { label: "POS", children: [
+              { label: "POS Profile", href: "/doc/POS%20Profile" },
+              { label: "POS Invoice", href: "/doc/POS%20Invoice" },
+              { label: "POS", href: "/doc/POS%20Settings" },
+            ]},
+          ]},
+        ]},
+        { label: "Customer Transactions", children: [
+          { label: "Customers", href: "/doc/Customer" },
+          { label: "Estimates", href: "/doc/Quotation" },
+          { label: "Delivery Note", href: "/doc/Delivery%20Note" },
+        ]},
+        { label: "Business Tax", children: [
+          { label: "Create Tax Return", href: "/portal/screen/create-tax-return" },
+          { label: "Tax Summary", href: "/portal/screen/tax-summary" },
+          { label: "Year End Filing", href: "/doc/Period%20Closing%20Voucher" },
+          { label: "Sales Tax", children: [
+            { label: "Sales Tax Template", href: "/doc/Sales%20Taxes%20and%20Charges%20Template" },
+            { label: "Purchase Tax Template", href: "/doc/Purchase%20Taxes%20and%20Charges%20Template" },
+            { label: "Item Tax Template", href: "/doc/Item%20Tax%20Template" },
+            { label: "Tax Rule", href: "/doc/Tax%20Rule" },
+            { label: "Tax Withholding Categories", href: "/doc/Tax%20Withholding%20Category" },
+          ]},
         ]},
         { label: "Budgeting", children: [
           { label: "Budget", href: "/doc/Budget" },
@@ -431,23 +419,45 @@ export const NAV_SECTIONS: NavSection[] = [
           { label: "Monthly Distribution", href: "/doc/Monthly%20Distribution" },
           { label: "Budget Variance", href: "/doc/Budget" },
         ]},
-      ]},
-      { label: "Assets", children: [
-        { label: "Home", href: "/doc/Asset" },
-        { label: "Dashboard", href: "/doc/Asset" },
-        { label: "Asset", href: "/doc/Asset" },
-        { label: "Depreciation Schedule", href: "/doc/Depreciation%20Schedule" },
-        { label: "Asset Movement", href: "/doc/Asset%20Movement" },
-        { label: "Fixed Asset Register", href: "/doc/Asset" },
-        { label: "Value Changes", children: [
-          { label: "Asset Capitalization", href: "/doc/Asset%20Capitalization" },
-          { label: "Asset Value Adjustment", href: "/doc/Asset%20Value%20Adjustment" },
+        { label: "Inventory", children: [
+          { label: "Home", href: "/doc/Item" },
+          { label: "Dashboard", href: "/doc/Item" },
+          { label: "Item", href: "/doc/Item" },
+          { label: "Warehouse", href: "/doc/Warehouse" },
+          { label: "Material Request", href: "/doc/Material%20Request" },
+          { label: "Stock Entry", href: "/doc/Stock%20Entry" },
+          { label: "Stock Reconciliation", href: "/doc/Stock%20Reconciliation" },
+          { label: "Purchase Receipt", href: "/doc/Purchase%20Receipt" },
+          { label: "Delivery Note", href: "/doc/Delivery%20Note" },
+          { label: "Tools", children: [
+            { label: "Pick List", href: "/doc/Pick%20List" },
+            { label: "Landed Cost Voucher", href: "/doc/Landed%20Cost%20Voucher" },
+            { label: "Quality Inspection", href: "/doc/Quality%20Inspection" },
+            { label: "Packing Slip", href: "/doc/Packing%20Slip" },
+          ]},
+          { label: "Serial & Batch", children: [
+            { label: "Serial No", href: "/doc/Serial%20No" },
+            { label: "Batch No", href: "/doc/Batch" },
+            { label: "Serial and Batch Bundle", href: "/doc/Serial%20and%20Batch%20Bundle" },
+          ]},
         ]},
-        { label: "Maintenance", children: [
-          { label: "Asset Maintenance", href: "/doc/Asset%20Maintenance" },
-          { label: "Asset Maintenance Log", href: "/doc/Asset%20Maintenance%20Log" },
-          { label: "Asset Repair", href: "/doc/Asset%20Repair" },
-          { label: "Asset Maintenance Team", href: "/doc/Asset%20Maintenance%20Team" },
+        { label: "Assets", children: [
+          { label: "Home", href: "/doc/Asset" },
+          { label: "Dashboard", href: "/doc/Asset" },
+          { label: "Asset", href: "/doc/Asset" },
+          { label: "Depreciation Schedule", href: "/doc/Depreciation%20Schedule" },
+          { label: "Asset Movement", href: "/doc/Asset%20Movement" },
+          { label: "Fixed Asset Register", href: "/doc/Asset" },
+          { label: "Value Changes", children: [
+            { label: "Asset Capitalization", href: "/doc/Asset%20Capitalization" },
+            { label: "Asset Value Adjustment", href: "/doc/Asset%20Value%20Adjustment" },
+          ]},
+          { label: "Maintenance", children: [
+            { label: "Asset Maintenance", href: "/doc/Asset%20Maintenance" },
+            { label: "Asset Maintenance Log", href: "/doc/Asset%20Maintenance%20Log" },
+            { label: "Asset Repair", href: "/doc/Asset%20Repair" },
+            { label: "Asset Maintenance Team", href: "/doc/Asset%20Maintenance%20Team" },
+          ]},
         ]},
       ]},
   ] },
@@ -885,6 +895,25 @@ export const NAVMAP: NavModule[] = NAV_SECTIONS.map((s) => {
   docEntries(s.children, m);
   return { name: s.name, icon: s.icon, entries: [...m.values()] };
 });
+
+// The section that NAMES this DocType (a leaf whose label is the DocType
+// itself). The doc screens use it for their breadcrumb — the page names
+// itself; the sidebar never does. First section in rail order wins.
+export function sectionForDoctype(doctype: string): string | null {
+  for (const s of NAV_SECTIONS) {
+    let found = false;
+    const walk = (nodes: NavNode[]): void => {
+      for (const n of nodes) {
+        if (found) return;
+        if (n.children) { walk(n.children); continue; }
+        if (n.label === doctype) found = true;
+      }
+    };
+    walk(s.children);
+    if (found) return s.name;
+  }
+  return null;
+}
 
 // Sunny's own DOMAINS registry from SUBMARKET.html (kept verbatim).
 export type PortalDomain = {
