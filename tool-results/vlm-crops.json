@@ -1,0 +1,28 @@
+{
+  "choices": [
+    {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+        "content": "Here's what I see in each crop:\n\n## Crop 1: Bottom-left corner\n\n**Yes, there's a dark circular button** overlapping the bottom-left corner. It's a dark charcoal/black circle containing a white letter **\"N\"** — so it's an avatar/logo-style button, not an icon. It appears to be a floating element (possibly a chat/help widget or user avatar) positioned over the sidebar area.\n\nOther elements in this crop:\n- A bulleted list: **Monte Carlo**, **Credit & Transition**, **Liquidity & Velocity**\n- A fourth list item that's cut off/truncated at the bottom (looks like it might start with \"B...\" — text is clipped)\n- A footer status bar with a **green dot**, reading: **\"Synced · live tenant data\"** and a date on the right: **\"Dec 1, 2026\"**\n\n## Crop 2: Top header bar, left to right\n\n1. A dark grid/apps icon (square button)\n2. **\"INVEST\"** (section label) with a **«** collapse chevron\n3. A **\"K\"** logo badge\n4. A **bank/institution icon** in a dark badge\n5. **\"Submarket\"** in bold, followed by **\"Operations Workspace\"** in lighter gray\n6. Search field: **\"Search properties, deals, loa…\"** — **yes, truncated** (cut off mid-word, likely \"loans\"), with a ⌘K shortcut hint\n7. **\"+ Create\"** button with dropdown caret\n8. **\"Jobs\"** button\n9. **\"My Account\"** button\n10. Bell (notifications) icon\n11. Gear (settings) icon\n12. User avatar icon (circular, far right)",
+        "role": "assistant"
+      }
+    }
+  ],
+  "created": 1796112887,
+  "id": "20261201161438ce6e769d28d2403b",
+  "model": "glm-5.3-flash",
+  "object": "chat.completion",
+  "request_id": "20261201161438ce6e769d28d2403b",
+  "usage": {
+    "completion_tokens": 382,
+    "completion_tokens_details": {
+      "reasoning_tokens": 0
+    },
+    "prompt_tokens": 550,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "total_tokens": 932
+  }
+}

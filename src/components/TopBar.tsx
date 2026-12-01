@@ -1,13 +1,31 @@
-// components/TopBar.tsx — the 56px header: org context, ⌘K search with
-// scope + facet dropdowns, Create menu, Jobs, My Account, notifications,
-// settings. The search dropdown is how you reach the facets: pick a scope,
-// pick a facet chip, or open a live result — Enter goes to the scope's list.
+// components/TopBar.tsx — the 56px header, WHITE like the portal: stone-gray
+// logo mark, light search input with ⌘K, outline buttons and one primary
+// (+ Create) in the stone-gray accent. The search dropdown is how you reach
+// the facets: pick a scope, pick a facet chip, or open a live result — Enter
+// goes to the scope's list.
 "use client";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, Landmark, PanelLeftClose, PanelLeftOpen, Settings, UserRound } from "lucide-react";
+import {
+  Banknote,
+  Bell,
+  Building2,
+  ChevronDown,
+  Handshake,
+  Home,
+  Landmark,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  Receipt,
+  Search,
+  Settings,
+  UserRound,
+  UserRoundPlus,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { api } from "@/lib/client";
 import { toggleRails } from "@/lib/rails";
 
@@ -21,13 +39,13 @@ const SCOPES: { id: Scope; label: string; href: (q: string) => string }[] = [
 
 type Result = { name: string; sub: string; href: string };
 
-const CREATE_LINKS = [
-  { label: "New Property", href: "/doc/Item" },
-  { label: "New Lead", href: "/doc/CRM Lead" },
-  { label: "New Deal", href: "/doc/CRM Deal" },
-  { label: "New Loan", href: "/doc/Loan" },
-  { label: "New Invoice", href: "/doc/Sales Invoice" },
-  { label: "Sell Property", href: "/sell" },
+const CREATE_LINKS: { label: string; href: string; icon: LucideIcon }[] = [
+  { label: "New Property", href: "/doc/Item", icon: Building2 },
+  { label: "New Lead", href: "/doc/CRM Lead", icon: UserRoundPlus },
+  { label: "New Deal", href: "/doc/CRM Deal", icon: Handshake },
+  { label: "New Loan", href: "/doc/Loan", icon: Banknote },
+  { label: "New Invoice", href: "/doc/Sales Invoice", icon: Receipt },
+  { label: "Sell Property", href: "/sell", icon: Home },
 ];
 
 export default function TopBar() {
@@ -157,7 +175,7 @@ export default function TopBar() {
           className="search"
           onSubmit={submit}
         >
-          <span aria-hidden>⌕</span>
+          <Search size={16} aria-hidden />
           <input
             value={q}
             onChange={(e) => { setQ(e.target.value); setOpen(true); }}
@@ -223,12 +241,15 @@ export default function TopBar() {
       <div className="spacer" />
       <div className="create-wrap">
         <button className="btn primary" type="button" onClick={() => setCreateOpen((v) => !v)} aria-haspopup="true" aria-expanded={createOpen}>
-          + Create ▾
+          <Plus size={14} aria-hidden /> Create <ChevronDown size={12} aria-hidden />
         </button>
         {createOpen && (
           <div className="create-menu" role="menu">
+            <div className="pm-head">Create</div>
             {CREATE_LINKS.map((c) => (
-              <Link key={c.label} href={c.href} onClick={() => setCreateOpen(false)}>{c.label}</Link>
+              <Link key={c.label} href={c.href} onClick={() => setCreateOpen(false)} role="menuitem">
+                <c.icon size={16} aria-hidden /> {c.label}
+              </Link>
             ))}
           </div>
         )}

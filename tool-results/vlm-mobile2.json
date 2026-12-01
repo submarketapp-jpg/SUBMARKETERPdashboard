@@ -1,0 +1,28 @@
+{
+  "choices": [
+    {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+        "content": "1) **Top**: sidebar-toggle icon + logo + \"Submarket\" brand header.\n2) **Navigation**: search bar (properties, deals, loans), \"+ Create\" button, then pill nav (Jobs, My Account) with bell/settings/profile icons, then an \"INVEST\" collapsible section with tree items (Real Estate → Map Dashboard, Property Details → Tax Assessment).\n3) **KPI cards**: 1 per row (stacked vertically — Properties, then Open Deals below).\n4) **Bottom**: fixed dark tab bar with ~8 icons and an overlapping \"N\" notification bubble (covering the first tab).\n5) **Breakage**: The sync status bar (\"Synced · live tenant data · Dec 1, 2026\") sits mid-screen rather than pinned, suggesting a truncated/short content area. Also the \"N\" badge overlaps the tab bar icons — minor layering issue, but no text overflow or clipped content visible.",
+        "role": "assistant"
+      }
+    }
+  ],
+  "created": 1796113503,
+  "id": "20261201162454080ae1632c704172",
+  "model": "glm-5.3-flash",
+  "object": "chat.completion",
+  "request_id": "20261201162454080ae1632c704172",
+  "usage": {
+    "completion_tokens": 196,
+    "completion_tokens_details": {
+      "reasoning_tokens": 1
+    },
+    "prompt_tokens": 509,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "total_tokens": 705
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "choices": [
+    {
+      "finish_reason": "stop",
+      "index": 0,
+      "message": {
+        "content": "**Layout:**\n- Left icon rail (dark teal, ~56px) with app icons; notification badge on one icon.\n- Second sidebar: \"INVEST\" header with collapse chevron, filter search box, nested nav tree (\"Real Estate\" → Property Details, Deal Management, etc.). Active item \"Deal Flow\" highlighted with dark navy pill. Status bar at bottom (\"Synced · live tenant data\", \"Dec 1, 2026\").\n- Top bar: bank icon + \"Submarket — Operations Workspace\", global search with ⌘K hint, dark \"+ Create\" dropdown button, \"Jobs\"/\"My Account\" buttons, bell, gear, avatar.\n- Main content: large \"Opportunity\" H1, small search input with \"0 records\" label to its right, view-switcher tabs (List selected, Kanban, Calendar, Tree), \"+ New Opportunity\" dark button top-right, and empty-state text (\"No Opportunity records yet.\" / tree warning).\n\n**Colors:**\n- Mostly white/light gray and clean. Dark slate/navy accents (~#2f4858) on active nav, primary buttons — consistent, not \"wrong blue.\" Dark teal icon rail matches. Tabs are standard: selected has navy fill, unselected are white bordered. Nothing garish.\n\n**Visual problems:**\n- Big empty gap between the tab row and empty-state area vs. the vast whitespace below — page feels top-heavy and unbalanced.\n- The \"Tree unavailable...\" warning is very low-contrast gray and easy to miss.\n- \"0 records\" text sits awkwardly right next to the search box, tight vertical alignment with it.\n- \"+ New Opportunity\" button is vertically offset from the page title/search row, slightly floating.\n- Content area is otherwise unstyled (no card/table frame) — fine for empty state, but spacing between title block and controls (~30px) is a bit cramped relative to the huge empty region below.",
+        "role": "assistant"
+      }
+    }
+  ],
+  "created": 1796113086,
+  "id": "202612011617505f84c1ff8b154a88",
+  "model": "glm-5.3-flash",
+  "object": "chat.completion",
+  "request_id": "202612011617505f84c1ff8b154a88",
+  "usage": {
+    "completion_tokens": 400,
+    "completion_tokens_details": {
+      "reasoning_tokens": 1
+    },
+    "prompt_tokens": 1801,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "total_tokens": 2201
+  }
+}

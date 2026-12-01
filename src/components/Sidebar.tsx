@@ -1,14 +1,14 @@
 // components/Sidebar.tsx — the double sidebar, client-side so it can mark
-// the active section/leaf from the URL.
-// Icon rail: Dashboard + Sunny's 13 sidebar sections + Frappe catalog +
-// Schema Studio — every button carries a real icon describing the system
-// (lucide), not a letter code. Side rail: the active section's tree (his
-// structure, 1:1), with collapsible groups and a filter box. Both rails
+// the active section/leaf from the URL. Styling follows Sunny's
+// Submarket_Investor_Portal.html exactly: both rails are WHITE; the icon
+// rail carries stone-gray icons with the dark active square; the side rail
+// is the structured column (header / filter / nav / footer) whose section
+// headers and nav entries carry the one blue in the app (#495E79). Every
+// leaf gets a dot bullet; group heads get a rotating chevron. Both rails
 // collapse: the side-rail header button hides the side rail, the icon-rail
-// button hides both — the choice persists in localStorage (lib/rails.ts,
-// shared with the TopBar toggle). The rails never hide on phone; the CSS
-// stacks them into the flow below 900px, and the collapse buttons still
-// work there.
+// button hides both — persisted in localStorage (lib/rails.ts, shared with
+// the TopBar toggle). The rails never hide on phone; the CSS stacks them
+// into the flow below 900px, and the collapse buttons still work there.
 "use client";
 
 import Link from "next/link";
@@ -34,6 +34,8 @@ import {
   Boxes,
   ChevronsLeft,
   ChevronsRight,
+  ChevronDown,
+  Search,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { NAV_SECTIONS, type NavNode } from "@/lib/nav";
@@ -145,15 +147,17 @@ export default function Sidebar() {
         const isCollapsed =
           collapsed[path] ?? (filter.trim() ? false : depth >= 2 && !onActivePath);
         return (
-          <div key={path} className="nav-group">
+          <div key={path} className={`nav-group${isCollapsed ? "" : " open"}`}>
             <button
               type="button"
               className="nav-group-head"
               onClick={() => setCollapsed((c) => ({ ...c, [path]: !isCollapsed }))}
               aria-expanded={!isCollapsed}
             >
-              <span className="nav-caret">{isCollapsed ? "▸" : "▾"}</span>
-              {n.label}
+              <span className="name">{n.label}</span>
+              <span className="nav-caret" aria-hidden>
+                <ChevronDown size={14} aria-hidden />
+              </span>
             </button>
             {!isCollapsed && <div className="nav-group-kids">{renderNodes(n.children, [...trail, n.label], depth + 1)}</div>}
           </div>
@@ -167,18 +171,21 @@ export default function Sidebar() {
           className={path === activeLeafPath ? "active" : ""}
           title={n.label}
         >
-          {n.label}
+          <span className="item-dot" aria-hidden />
+          <span>{n.label}</span>
         </Link>
       );
     });
   }
+
+  const today = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
   return (
     <>
       <nav className="icon-rail" aria-label="Sections">
         <Link href="/" title="Dashboard" style={{ textDecoration: "none" }}>
           <button className={pathname === "/" && !sectionParam ? "active" : ""} title="Dashboard" aria-label="Dashboard">
-            <LayoutDashboard size={18} aria-hidden />
+            <LayoutDashboard size={20} aria-hidden />
           </button>
         </Link>
         {NAV_SECTIONS.map((s) => {
@@ -190,19 +197,19 @@ export default function Sidebar() {
               style={{ textDecoration: "none" }}
             >
               <button className={!isFrappe && !isStudio && activeSection === s.name ? "active" : ""} title={s.name} aria-label={s.name}>
-                <Icon size={18} aria-hidden />
+                <Icon size={20} aria-hidden />
               </button>
             </Link>
           );
         })}
         <Link href="/frappe" style={{ textDecoration: "none" }}>
           <button className={isFrappe ? "active" : ""} title="Frappe source catalog" aria-label="Frappe source catalog">
-            <Library size={18} aria-hidden />
+            <Library size={20} aria-hidden />
           </button>
         </Link>
         <Link href="/studio" style={{ textDecoration: "none" }}>
           <button className={isStudio ? "active" : ""} title="Schema Studio" aria-label="Schema Studio">
-            <Database size={18} aria-hidden />
+            <Database size={20} aria-hidden />
           </button>
         </Link>
         <button
@@ -224,10 +231,24 @@ export default function Sidebar() {
                 <ChevronsLeft size={14} aria-hidden />
               </button>
             </div>
-            <Link href="/frappe" className={pathname === "/frappe" ? "active" : ""}>DocTypes (1,322)</Link>
-            <Link href="/frappe/workflows" className={pathname === "/frappe/workflows" ? "active" : ""}>Workflows</Link>
-            <Link href="/frappe/sidebars" className={pathname === "/frappe/sidebars" ? "active" : ""}>Sidebars</Link>
-            <Link href="/frappe/assets" className={pathname === "/frappe/assets" ? "active" : ""}>Assets</Link>
+            <div className="nav-tree">
+              <Link href="/frappe" className={pathname === "/frappe" ? "active" : ""}>
+                <span className="item-dot" aria-hidden />
+                <span>DocTypes (1,322)</span>
+              </Link>
+              <Link href="/frappe/workflows" className={pathname === "/frappe/workflows" ? "active" : ""}>
+                <span className="item-dot" aria-hidden />
+                <span>Workflows</span>
+              </Link>
+              <Link href="/frappe/sidebars" className={pathname === "/frappe/sidebars" ? "active" : ""}>
+                <span className="item-dot" aria-hidden />
+                <span>Sidebars</span>
+              </Link>
+              <Link href="/frappe/assets" className={pathname === "/frappe/assets" ? "active" : ""}>
+                <span className="item-dot" aria-hidden />
+                <span>Assets</span>
+              </Link>
+            </div>
           </>
         ) : isStudio ? (
           <>
@@ -237,8 +258,16 @@ export default function Sidebar() {
                 <ChevronsLeft size={14} aria-hidden />
               </button>
             </div>
-            <Link href="/studio" className={pathname === "/studio" ? "active" : ""}>Add a field</Link>
-            <Link href="/frappe" className={pathname === "/frappe" ? "active" : ""}>Browse DocTypes</Link>
+            <div className="nav-tree">
+              <Link href="/studio" className={pathname === "/studio" ? "active" : ""}>
+                <span className="item-dot" aria-hidden />
+                <span>Add a field</span>
+              </Link>
+              <Link href="/frappe" className={pathname === "/frappe" ? "active" : ""}>
+                <span className="item-dot" aria-hidden />
+                <span>Browse DocTypes</span>
+              </Link>
+            </div>
           </>
         ) : (
           <>
@@ -250,7 +279,7 @@ export default function Sidebar() {
             </div>
             <div className="rail-filter">
               <div className="filter-wrap">
-                <span aria-hidden>⌕</span>
+                <Search size={15} aria-hidden />
                 <input
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
@@ -263,11 +292,17 @@ export default function Sidebar() {
             <div className="nav-tree">
               {renderNodes(tree, [section.name], 0)}
               {filter.trim() && tree.length === 0 && (
-                <p className="muted small">No matches in {section.name} for “{filter}”.</p>
+                <p className="muted small" style={{ padding: "8px 12px", margin: 0 }}>No matches in {section.name} for “{filter}”.</p>
               )}
             </div>
           </>
         )}
+        <div className="rail-footer">
+          <div className="rail-status">
+            <span><span className="dot" aria-hidden />Synced · live tenant data</span>
+            <span suppressHydrationWarning>{today}</span>
+          </div>
+        </div>
       </aside>
       {rails !== "open" && (
         <button
