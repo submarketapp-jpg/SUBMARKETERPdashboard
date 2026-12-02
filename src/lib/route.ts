@@ -1,15 +1,17 @@
 // lib/route.ts — shared handler plumbing for every /api route.
-// Resolves the workspace from x-workspace, opens a tenant-scoped client
+// Resolves the signed-in user + workspace, opens a tenant-scoped client
 // (RLS context set per checkout), runs the handler, maps errors to JSON.
 import { PoolClient } from "pg";
 import { withTenant } from "./db";
 import { resolveWorkspace, workspaceError } from "./tenant";
+import type { SessionUser } from "./supabase-server";
 
 export type Handler<T = unknown> = (
   client: PoolClient,
   tenantId: string,
   req: Request,
-  params: Record<string, string>
+  params: Record<string, string>,
+  user: SessionUser & { role: string }
 ) => Promise<T>;
 
 export function ok(data: unknown, status = 200): Response {
@@ -21,18 +23,17 @@ export function err(message: string, status = 400): Response {
 }
 
 export function handler(fn: Handler) {
-  return async (req: Request, ctx: { params: Promise<Record<string, string>> }) => {
+  return async (req: Request, ctx: { params: Promise<any> }) => { // eslint-disable-line @typescript-eslint/no-explicit-any
     try {
       const ws = await resolveWorkspace(req);
       if (!ws) return workspaceError();
       const params = await ctx.params;
-      const result = await withTenant(ws.id, (client) => fn(client, ws.id, req, params));
+      const result = await withTenant(ws.id, (client) => fn(client, ws.id, req, params, { ...ws.user, role: ws.role }));
+      if (result instanceof Response) return result;
       return ok(result);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      // Unknown DocType / not found -> 404; everything else 400 with the
-      // real message (the client shows it; nothing is swallowed).
-      const status = /not found|Unknown DocType|Unknown workspace/i.test(msg) ? 404 : 400;
+      const status = /not found|Unknown DocType|Unknown workspace/i.test(msg) ? 404 : /permission|not allowed/i.test(msg) ? 403 : 400;
       return err(msg, status);
     }
   };
@@ -55,9 +56,7 @@ export function parseQuery(req: Request): URLSearchParams {
 export async function readJson(req: Request): Promise<Record<string, unknown>> {
   try {
     const body = await req.json();
-    if (body === null || typeof body !== "object" || Array.isArray(body)) {
-      throw new Error("Request body must be a JSON object");
-    }
+    if (body === null || typeof body !== "object" || Array.isArray(body)) throw new Error("Request body must be a JSON object");
     return body as Record<string, unknown>;
   } catch (e) {
     if (e instanceof Error && e.message === "Request body must be a JSON object") throw e;

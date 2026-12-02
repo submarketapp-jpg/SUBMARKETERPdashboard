@@ -4,9 +4,10 @@
 // Anything else: 400 naming the supported conversions.
 import { handler } from "@/lib/route";
 import { convertLeadToDeal, convertQuotationToOrder } from "@/lib/workflows";
+import { resolveDocType } from "@/lib/meta";
 
 export const POST = handler(async (client, tenantId, _req, params) => {
-  const doctype = decodeURIComponent(params.doctype);
+  const doctype = (resolveDocType(decodeURIComponent(params.doctype)) ?? decodeURIComponent(params.doctype));
   const name = decodeURIComponent(params.name);
   await client.query("begin");
   try {

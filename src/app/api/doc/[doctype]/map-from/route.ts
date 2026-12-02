@@ -20,6 +20,7 @@ import { PoolClient } from "pg";
 import { handler, readJson, parseQuery } from "@/lib/route";
 import { getDoc, getChildRows, insertDoc, audit } from "@/lib/doc";
 import { getFields, knownDocType, LAYOUT_TYPES } from "@/lib/meta";
+import { resolveDocType } from "@/lib/meta";
 
 const SYSTEM = new Set([
   "name", "docstatus", "tenant_id", "owner", "creation", "modified",
@@ -101,6 +102,12 @@ async function computeMapping(
     if (!sf || LAYOUT_TYPES.has(sf.fieldtype)) continue;
     const v = src[f.fieldname];
     if (v === null || v === undefined || v === "") continue;
+    // A Select value is only carried over when the target's option list
+    // accepts it (Loan Application.status "Approved" is not a Loan status).
+    if (f.fieldtype === "Select" && f.options) {
+      const opts = String(f.options).split("\n").map((o) => o.trim()).filter(Boolean);
+      if (opts.length && !opts.includes(String(v))) continue;
+    }
     payload[f.fieldname] = v;
     copied.push(f.fieldname);
   }
@@ -165,7 +172,7 @@ async function computeMapping(
 }
 
 export const GET = handler(async (client, tenantId, req, params) => {
-  const targetDoctype = decodeURIComponent(params.doctype);
+  const targetDoctype = (resolveDocType(decodeURIComponent(params.doctype)) ?? decodeURIComponent(params.doctype));
   const q = parseQuery(req);
   const sourceDoctype = q.get("source_doctype") ?? "";
   const sourceName = q.get("source_name") ?? "";
@@ -180,7 +187,7 @@ export const GET = handler(async (client, tenantId, req, params) => {
 });
 
 export const POST = handler(async (client, tenantId, req, params) => {
-  const targetDoctype = decodeURIComponent(params.doctype);
+  const targetDoctype = (resolveDocType(decodeURIComponent(params.doctype)) ?? decodeURIComponent(params.doctype));
   const body = await readJson(req);
   const sourceDoctype = String(body.source_doctype ?? "");
   const sourceName = String(body.source_name ?? "");

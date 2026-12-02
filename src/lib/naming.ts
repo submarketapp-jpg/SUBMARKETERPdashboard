@@ -15,6 +15,7 @@
 //     invented number would hide a missing naming rule, so this throws.
 import { PoolClient } from "pg";
 import { getFields } from "./meta";
+import { DOCTYPES } from "./doctypes-meta";
 
 function pad(n: number, w: number): string {
   return String(n).padStart(w, "0");
@@ -101,7 +102,38 @@ export async function nextName(
     const num = await nextSeriesNo(client, tenantId, doctype, series);
     return expandSeries(series, num);
   }
-  if (autoname && autoname !== "hash" && !autoname.startsWith("field:")) {
+  if (autoname === "autoincrement") return String(await nextSeriesNo(client, tenantId, doctype, autoname));
+  if (autoname === "Prompt" || autoname === "prompt") {
+    // Desk asks for the name in a dialog; without one, use the first
+    // title-like value on the document.
+    for (const k of ["title", "subject", `${doctype.toLowerCase().replace(/ /g, "_")}_name`, "name1", "label", "full_name"]) {
+      const v = doc[k];
+      if (typeof v === "string" && v.trim()) return v.trim();
+    }
+    throw new Error(`${doctype} needs a name — enter one in the Name field`);
+  }
+  if (autoname.startsWith("format:")) {
+    // Frappe "format:" autoname — {fieldname} pulls a document value,
+    // {###} is the running number, {YYYY}/{YY}/{MM}/{DD} are dates.
+    const fmt = autoname.slice("format:".length);
+    const now = new Date();
+    let num: number | null = null;
+    const parts: string[] = [];
+    for (const m of fmt.split(/(\{[^}]+\})/)) {
+      if (!m.startsWith("{")) { parts.push(m); continue; }
+      const k = m.slice(1, -1).trim();
+      if (/^#+$/.test(k)) { num ??= await nextSeriesNo(client, tenantId, doctype, autoname); parts.push(pad(num, k.length)); }
+      else if (k === "YYYY") parts.push(String(now.getFullYear()));
+      else if (k === "YY") parts.push(String(now.getFullYear()).slice(2));
+      else if (k === "MM") parts.push(pad(now.getMonth() + 1, 2));
+      else if (k === "DD") parts.push(pad(now.getDate(), 2));
+      else if (k === "creation") parts.push(now.toISOString().slice(0, 19).replace("T", " "));
+      else parts.push(String(doc[k] ?? "").trim());
+    }
+    const out = parts.join("").trim();
+    if (out) return out.slice(0, 140);
+  }
+  if (autoname && autoname !== "hash" && !autoname.startsWith("field:") && !autoname.startsWith("format:") && autoname !== "Prompt" && autoname !== "prompt" && autoname !== "autoincrement") {
     const num = await nextSeriesNo(client, tenantId, doctype, autoname);
     return expandSeries(autoname, num);
   }
@@ -126,7 +158,18 @@ export async function nextName(
     const num = await nextSeriesNo(client, tenantId, doctype, rows[0].series as string);
     return expandSeries(rows[0].series as string, num);
   }
-  throw new Error(
-    `No naming rule for ${doctype} (no autoname, no app_naming_series row). Add a series in Schema Studio.`
-  );
+  // Frappe controllers that set the name in autoname() (Python), mirrored here.
+  const str = (k: string) => (typeof doc[k] === "string" ? (doc[k] as string).trim() : "");
+  const controller: Record<string, () => string> = {
+    "Bank Account": () => [str("account_name"), str("bank")].filter(Boolean).join(" - "),
+    Address: () => [str("address_title"), str("address_type")].filter(Boolean).join("-"),
+    Contact: () => [str("first_name"), str("last_name")].filter(Boolean).join(" ") || str("email_id"),
+  };
+  const byController = controller[doctype]?.();
+  if (byController) {
+    const { rows: ex } = await client.query(`select count(*)::int n from ${DOCTYPES[doctype].table} where tenant_id=$1 and (name=$2 or name like $2 || '-%')`, [tenantId, byController]);
+    return ex[0].n ? `${byController}-${ex[0].n}` : byController;
+  }
+  // Frappe's default when a DocType has no autoname is a random hash.
+  return [...crypto.getRandomValues(new Uint8Array(10))].map((b) => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join("");
 }

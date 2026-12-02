@@ -5,9 +5,10 @@
 import { handler } from "@/lib/route";
 import { getLinks, knownDocType, getFields, LAYOUT_TYPES } from "@/lib/meta";
 import { qid } from "@/lib/doc";
+import { resolveDocType } from "@/lib/meta";
 
 export const GET = handler(async (client, tenantId, _req, params) => {
-  const doctype = decodeURIComponent(params.doctype);
+  const doctype = (resolveDocType(decodeURIComponent(params.doctype)) ?? decodeURIComponent(params.doctype));
   const name = decodeURIComponent(params.name);
   if (!knownDocType(doctype)) throw new Error(`Unknown DocType: ${doctype}`);
   const links = await getLinks(tenantId, doctype);

@@ -4,9 +4,10 @@
 // submit and name themselves.
 import { handler } from "@/lib/route";
 import { submitDocument } from "@/lib/lifecycle";
+import { resolveDocType } from "@/lib/meta";
 
 export const POST = handler(async (client, tenantId, _req, params) => {
-  const doctype = decodeURIComponent(params.doctype);
+  const doctype = (resolveDocType(decodeURIComponent(params.doctype)) ?? decodeURIComponent(params.doctype));
   const name = decodeURIComponent(params.name);
   await client.query("begin");
   try {

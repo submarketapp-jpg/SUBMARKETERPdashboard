@@ -5,7 +5,7 @@
 // values are integer cents. No DocType is special-cased here; workflows
 // live in lib/workflows.ts / lib/lifecycle.ts.
 import { PoolClient } from "pg";
-import { getFields, knownDocType, splitPayload, coerceValue } from "./meta";
+import { getFields, knownDocType, splitPayload, coerceValue, tableColumns } from "./meta";
 import { nextName, resolveNamingSeries } from "./naming";
 
 export type DocRow = Record<string, unknown> & {
@@ -14,6 +14,7 @@ export type DocRow = Record<string, unknown> & {
   custom_fields?: Record<string, unknown>;
 };
 
+const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
 export function qid(name: string): string {
   return `"${name.replace(/"/g, '""')}"`;
 }
@@ -30,7 +31,15 @@ export async function getDoc(
     `select * from ${qid(info.table)} where tenant_id = $1 and name = $2`,
     [tenantId, name]
   );
-  return (rows[0] as DocRow) ?? null;
+  const row = rows[0] as DocRow | undefined;
+  if (!row) return null;
+  // Surface custom-field values (no physical column) as top-level fields.
+  const cf = row.custom_fields;
+  if (cf && typeof cf === "object" && Object.keys(cf).length) {
+    const known = new Set((await getFields(tenantId, doctype)).map((f) => f.fieldname));
+    for (const [k, v] of Object.entries(cf)) if (known.has(k) && !(k in row)) (row as Record<string, unknown>)[k] = v;
+  }
+  return row;
 }
 
 export async function getChildRows(
@@ -71,6 +80,9 @@ export async function listDocs(
   if (!info) throw new Error(`Unknown DocType: ${doctype}`);
   const fields = await getFields(tenantId, doctype);
   const byName = new Map(fields.map((f) => [f.fieldname, f]));
+  const physical = await tableColumns(info.table);
+  // Custom fields (no physical column) live in custom_fields jsonb.
+  const col = (k: string) => (physical.size === 0 || physical.has(k) ? qid(k) : `(custom_fields->>${lit(k)})`);
   const where: string[] = ["tenant_id = $1"];
   const params: unknown[] = [tenantId];
   let n = 1;
@@ -79,8 +91,10 @@ export async function listDocs(
     n++;
     if (k === "docstatus" || k === "name") {
       where.push(`${qid(k)} = $${n}`);
-    } else {
+    } else if (physical.size === 0 || physical.has(k)) {
       where.push(`${qid(k)} = $${n}`);
+    } else {
+      where.push(`${col(k)} = $${n}::text`);
     }
     params.push(v);
   }
@@ -89,7 +103,7 @@ export async function listDocs(
     const textCols = fields
       .filter((f) => ["Data", "Small Text", "Text"].includes(f.fieldtype))
       .slice(0, 5)
-      .map((f) => `${qid(f.fieldname)} ilike $${n}`);
+      .map((f) => `${col(f.fieldname)} ilike $${n}`);
     if (textCols.length > 0) {
       where.push(`(${textCols.join(" or ")})`);
       params.push(`%${opts.search}%`);
@@ -109,9 +123,13 @@ export async function listDocs(
   );
   const { rows } = await client.query(
     `select * from ${qid(info.table)} where ${whereSql}
-     order by ${qid(sortCol)} ${dir} limit $${n + 1} offset $${n + 2}`,
+     order by ${col(sortCol)} ${dir} limit $${n + 1} offset $${n + 2}`,
     [...params, limit, offset]
   );
+  for (const r of rows) {
+    const cf = r.custom_fields;
+    if (cf && typeof cf === "object") for (const [k, v] of Object.entries(cf)) if (byName.has(k) && !(k in r)) r[k] = v;
+  }
   return { rows: rows as DocRow[], total: total.rows[0].c as number };
 }
 

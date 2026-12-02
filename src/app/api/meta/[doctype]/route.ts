@@ -8,9 +8,10 @@
 import { handler, parseQuery } from "@/lib/route";
 import { getFields, getDocTypeRow, knownDocType, getActions, getLinks, getScripts, getDocEvents } from "@/lib/meta";
 import { hooksFor } from "@/lib/lifecycle";
+import { resolveDocType } from "@/lib/meta";
 
 export const GET = handler(async (client, tenantId, req, params) => {
-  const doctype = decodeURIComponent(params.doctype);
+  const doctype = (resolveDocType(decodeURIComponent(params.doctype)) ?? decodeURIComponent(params.doctype));
   const info = knownDocType(doctype);
   if (!info) throw new Error(`Unknown DocType: ${doctype}`);
   const fields = await getFields(tenantId, doctype);

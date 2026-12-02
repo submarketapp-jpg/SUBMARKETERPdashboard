@@ -82,7 +82,20 @@ export type DocTypeInfo = {
   search_fields: string;
 };
 
-export function knownDocType(name: string): DocTypeInfo | null {
+let SLUGS: Map<string, string> | null = null;
+/** Accepts a DocType name ("Sales Invoice") or its URL slug ("sales-invoice"). */
+export function resolveDocType(nameOrSlug: string): string | null {
+  if (DOCTYPES[nameOrSlug]) return nameOrSlug;
+  if (!SLUGS) {
+    SLUGS = new Map();
+    for (const n of Object.keys(DOCTYPES)) SLUGS.set(n.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""), n);
+  }
+  return SLUGS.get(nameOrSlug.toLowerCase()) ?? null;
+}
+
+export function knownDocType(nameOrSlug: string): DocTypeInfo | null {
+  const name = resolveDocType(nameOrSlug);
+  if (!name) return null;
   const d = DOCTYPES[name];
   if (!d) return null;
   return {
@@ -246,6 +259,39 @@ export async function getDocTypeRow(
 
 // Split a client payload into real columns vs custom_fields values, using
 // app_docfield as the authority. Unknown keys are rejected, never stored.
+const COMPUTED_KEYS = new Set([
+  "total_qty", "total", "base_total", "net_total", "base_net_total", "discount_amount", "base_discount_amount",
+  "total_taxes_and_charges", "base_total_taxes_and_charges", "grand_total", "base_grand_total", "rounded_total",
+  "base_rounded_total", "rounding_adjustment", "base_rounding_adjustment", "in_words", "paid_amount", "base_paid_amount",
+  "outstanding_amount", "taxes_and_charges_added", "taxes_and_charges_deducted", "total_allocated_amount",
+  "unallocated_amount", "total_debit", "total_credit", "difference", "modified_by", "creation", "modified", "owner", "idx",
+]);
+
+// Physical columns per table (information_schema, cached per process). A
+// docfield with no physical column (Desk "custom field" added via
+// app_docfield) is stored in the row's custom_fields jsonb, exactly like
+// Frappe's Custom Field writes into tabCustom-field-backed columns.
+const colCache = new Map<string, Promise<Set<string>>>();
+export function tableColumns(table: string): Promise<Set<string>> {
+  if (!colCache.has(table)) {
+    colCache.set(table, pool.query<{ column_name: string }>(`select column_name from information_schema.columns where table_schema = current_schema() and table_name = $1`, [table])
+      .then((r) => new Set(r.rows.map((x) => x.column_name)))
+      .catch((e) => { colCache.delete(table); throw e; }));
+  }
+  return colCache.get(table)!;
+}
+// Postgres array columns (text[] etc.) per table — MultiSelect values bound
+// to them must be sent as JS arrays, not JSON strings.
+const arrCache = new Map<string, Promise<Set<string>>>();
+export function arrayColumns(table: string): Promise<Set<string>> {
+  if (!arrCache.has(table)) {
+    arrCache.set(table, pool.query<{ column_name: string }>(`select column_name from information_schema.columns where table_schema = current_schema() and table_name = $1 and data_type = 'ARRAY'`, [table])
+      .then((r) => new Set(r.rows.map((x) => x.column_name)))
+      .catch((e) => { arrCache.delete(table); throw e; }));
+  }
+  return arrCache.get(table)!;
+}
+
 export async function splitPayload(
   tenantId: string,
   doctype: string,
@@ -253,6 +299,9 @@ export async function splitPayload(
 ): Promise<{ columns: Record<string, unknown>; custom: Record<string, unknown> }> {
   const fields = await getFields(tenantId, doctype);
   const known = new Set(fields.map((f) => f.fieldname));
+  const table = tableFor(doctype);
+  const physical = table ? await tableColumns(table) : null;
+  const arrays = table ? await arrayColumns(table) : new Set<string>();
   const columns: Record<string, unknown> = {};
   const custom: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(payload)) {
@@ -264,6 +313,9 @@ export async function splitPayload(
       continue;
     }
     if (!known.has(k)) {
+      // Values computed server-side (totals/set_missing_values) for fields
+      // this DocType does not define are simply not stored.
+      if (COMPUTED_KEYS.has(k) || k.startsWith("_")) continue;
       throw new Error(`Unknown field for ${doctype}: ${k}`);
     }
     const f = fields.find((x) => x.fieldname === k)!;
@@ -273,11 +325,15 @@ export async function splitPayload(
       // written to a column.
       continue;
     }
-    if ((f as unknown as { storage?: string }).storage === "custom_fields") {
+    if ((f as unknown as { storage?: string }).storage === "custom_fields" || (physical && physical.size > 0 && !physical.has(k) && f.fieldtype !== "Table" && f.fieldtype !== "Table MultiSelect")) {
       custom[k] = v;
     } else if (f.fieldtype === "Table") {
       // Child rows are never a column; they are written to the child table.
       continue;
+    } else if (arrays.has(k)) {
+      let a: unknown = v;
+      if (typeof a === "string") { try { a = a.trim().startsWith("[") ? JSON.parse(a) : a.split(/[\n,]/).map((x) => x.trim()).filter(Boolean); } catch { a = [a]; } }
+      columns[k] = a == null || a === "" ? null : Array.isArray(a) ? a.map(String) : [String(a)];
     } else {
       columns[k] = coerceValue(f, v);
     }
@@ -319,6 +375,9 @@ export function coerceValue(f: DocField, v: unknown): unknown {
     case "Link":
     case "Dynamic Link":
     default:
+      // Arrays/objects (Table MultiSelect, JSON, MultiSelectList) go to jsonb
+      // columns; node-pg would otherwise send a Postgres array literal.
+      if (typeof v === "object" && !(v instanceof Date)) return JSON.stringify(v);
       return v;
   }
 }
@@ -328,3 +387,34 @@ export const STANDARD_COLUMNS = new Set([
   "name", "tenant_id", "docstatus", "owner", "creation", "modified",
   "modified_by", "idx", "custom_fields",
 ]);
+
+/** Frappe new-doc defaults: fill DocField.default_value for missing values
+ * (Today/Now resolved; eval:/session defaults skipped), recursing into
+ * child Table rows. Mirrors frappe.model.create_new / set_default_values. */
+export async function applyDefaults(tenantId: string, doctype: string, doc: Record<string, unknown>, depth = 0): Promise<void> {
+  const fields = await getFields(tenantId, doctype);
+  const today = new Date().toISOString().slice(0, 10);
+  for (const f of fields) {
+    if (f.fieldtype === "Table") {
+      const rows = doc[f.fieldname];
+      if (Array.isArray(rows) && depth < 2) for (const r of rows) if (r && typeof r === "object") await applyDefaults(tenantId, f.options, r as Record<string, unknown>, depth + 1);
+      continue;
+    }
+    if (LAYOUT_TYPES.has(f.fieldtype)) continue;
+    const cur = doc[f.fieldname];
+    if (cur !== undefined && cur !== null && cur !== "") continue;
+    const dv = (f.default_value ?? "").trim();
+    if (!dv) {
+      if (f.fieldname === "naming_series" && f.options) doc.naming_series = f.options.split("\n")[0];
+      continue;
+    }
+    if (dv.startsWith("eval:") || dv.startsWith(":") || dv === "__user") continue;
+    if (/^(today|now)$/i.test(dv)) {
+      const iso = new Date().toISOString();
+      doc[f.fieldname] = f.fieldtype === "Time" ? iso.slice(11, 19) : f.fieldtype === "Date" ? today : iso;
+    }
+    else if (["Int", "Float", "Currency", "Percent", "Check"].includes(f.fieldtype)) { const n = Number(dv); if (Number.isFinite(n)) doc[f.fieldname] = n; }
+    else if (f.fieldtype === "Select" && f.options && !f.options.split("\n").includes(dv)) continue;
+    else doc[f.fieldname] = dv;
+  }
+}

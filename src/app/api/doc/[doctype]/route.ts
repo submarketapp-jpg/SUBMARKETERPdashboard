@@ -5,10 +5,14 @@
 // child rows go to the child DocType's table. All inside one transaction.
 import { handler, parseQuery, readJson } from "@/lib/route";
 import { listDocs, insertDoc, audit } from "@/lib/doc";
-import { knownDocType } from "@/lib/meta";
+import { knownDocType, applyDefaults } from "@/lib/meta";
+import { calculateTotals, setMissingValues } from "@/lib/totals";
+import { submitDocument } from "@/lib/lifecycle";
+import { getDoc } from "@/lib/doc";
+import { resolveDocType } from "@/lib/meta";
 
 export const GET = handler(async (client, tenantId, req, params) => {
-  const doctype = decodeURIComponent(params.doctype);
+  const doctype = (resolveDocType(decodeURIComponent(params.doctype)) ?? decodeURIComponent(params.doctype));
   const info = knownDocType(doctype);
   if (!info) throw new Error(`Unknown DocType: ${doctype}`);
   if (info.is_virtual) {
@@ -34,16 +38,24 @@ export const GET = handler(async (client, tenantId, req, params) => {
 });
 
 export const POST = handler(async (client, tenantId, req, params) => {
-  const doctype = decodeURIComponent(params.doctype);
+  const doctype = (resolveDocType(decodeURIComponent(params.doctype)) ?? decodeURIComponent(params.doctype));
   const body = await readJson(req);
   // Create runs in one transaction on this request's client (naming-series
   // increment + child rows must land together).
   await client.query("begin");
   try {
+    const submit = Boolean(body._submit);
+    delete body._submit;
+    await applyDefaults(tenantId, doctype, body);
+    await setMissingValues(client, tenantId, doctype, body);
+    calculateTotals(doctype, body);
     const created = await insertDoc(client, tenantId, doctype, body);
     await audit(client, tenantId, doctype, created.name, "create", { fields: Object.keys(body) });
+    let doc = created;
+    if (submit) doc = (await submitDocument(client, tenantId, doctype, created.name)).doc as typeof created;
+    else doc = ((await getDoc(client, tenantId, doctype, created.name)) as typeof created) ?? created;
     await client.query("commit");
-    return { doctype, doc: created };
+    return { doctype, doc };
   } catch (e) {
     await client.query("rollback");
     throw e;
